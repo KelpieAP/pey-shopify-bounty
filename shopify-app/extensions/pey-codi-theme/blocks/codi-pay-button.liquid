@@ -1,0 +1,72 @@
+{% comment %}
+  Bloque Theme App Extension (Online Store 2.0) — Botón de pago rápido CoDi® vía pey
+{% endcomment %}
+<div class="pey-codi-shopify-widget" style="border:1px solid #cbd5e1;border-radius:12px;padding:16px;background:#fff;max-width:420px;margin:12px 0;font-family:system-ui,sans-serif;">
+  <div style="font-weight:700;font-size:15px;color:#0f172a;">
+    {{ block.settings.heading | default: 'Paga al instante con CoDi® ($0 comisión)' }}
+  </div>
+  <p style="font-size:12px;color:#475569;margin:6px 0 12px;">
+    Directo de banco a banco vía <strong>pey</strong> sin ingresar tarjeta ni pagar comisiones del 3.6%.
+  </p>
+  <button type="button"
+          class="pey-shopify-pay-btn"
+          data-api-base="{{ block.settings.api_base_url }}"
+          data-shop="{{ shop.permanent_domain }}"
+          data-order-id="{{ checkout.order_id | default: 'quick-cart' }}"
+          data-amount="{{ cart.total_price | divided_by: 100.0 }}"
+          style="width:100%;padding:10px 14px;background:#0f172a;color:#38bdf8;font-weight:700;border:none;border-radius:8px;cursor:pointer;">
+    Generar QR CoDi® ahora
+  </button>
+  <div class="pey-shopify-qr-out" style="margin-top:12px;text-align:center;"></div>
+</div>
+
+<script>
+(function(){
+  var btn = document.currentScript.previousElementSibling.querySelector('.pey-shopify-pay-btn');
+  var out = document.currentScript.previousElementSibling.querySelector('.pey-shopify-qr-out');
+  if(!btn || !out) return;
+  btn.addEventListener('click', function(){
+    var apiBase = (btn.getAttribute('data-api-base') || '').replace(/\/+$/, '');
+    if(!apiBase){ out.textContent = 'Configura api_base_url en el bloque del tema.'; return; }
+    btn.disabled = true;
+    out.textContent = 'Generando cobro CoDi® en AWS Lambda...';
+    fetch(apiBase + '/charges', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        orderId: btn.getAttribute('data-order-id') || String(Date.now()),
+        shopDomain: btn.getAttribute('data-shop'),
+        amount: Math.max(0.01, parseFloat(btn.getAttribute('data-amount') || '10')),
+        paymentMethod: 'qr'
+      })
+    }).then(function(r){ return r.json(); }).then(function(d){
+      if(d && d.qrSvg){
+        out.innerHTML = '<div style="display:inline-block;padding:8px;border:2px solid #0f172a;border-radius:10px;background:#fff;">' + d.qrSvg + '</div><p style="font-size:12px;color:#0284c7;font-weight:600;margin-top:8px;">Escanea desde tu app bancaria</p>';
+      } else {
+        out.textContent = (d && d.error) || 'No se pudo generar el QR.';
+        btn.disabled = false;
+      }
+    }).catch(function(){ out.textContent = 'Error de conexión.'; btn.disabled = false; });
+  });
+})();
+</script>
+
+{% schema %}
+{
+  "name": "Pago CoDi® (pey)",
+  "target": "section",
+  "settings": [
+    {
+      "type": "text",
+      "id": "heading",
+      "label": "Título del bloque",
+      "default": "Paga al instante con CoDi® ($0 comisión)"
+    },
+    {
+      "type": "url",
+      "id": "api_base_url",
+      "label": "URL API Gateway (AWS CDK)"
+    }
+  ]
+}
+{% endschema %}

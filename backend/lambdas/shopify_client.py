@@ -1,0 +1,172 @@
+import base64
+import hashlib
+import hmac
+import json
+import re
+import time
+import urllib.request
+from typing import Any, Callable, Dict, Optional
+
+SHOPIFY_DOMAIN_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9\-]*\.myshopify\.com$")
+
+
+def is_valid_shop_domain(shop: str) -> bool:
+    return bool(shop and SHOPIFY_DOMAIN_RE.match(shop.strip().lower()))
+
+
+def verify_shopify_query_hmac(query_params: Dict[str, Any], client_secret: str) -> bool:
+    if not client_secret or not query_params:
+        return False
+    provided = str(query_params.get("hmac", "")).strip()
+    if not provided:
+        return False
+
+    pairs = []
+    for k in sorted(query_params.keys()):
+        if k in ("hmac", "signature"):
+            continue
+        pairs.append(f"{k}={query_params[k]}")
+    message = "&".join(pairs)
+    expected = hmac.new(
+        client_secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, provided)
+
+
+def verify_shopify_app_proxy_signature(query_params: Dict[str, Any], client_secret: str) -> bool:
+    """
+    Verifica firmas de Shopify App Proxy (`/apps/pey-codi/...`):
+    parámetros ordenados alfabéticamente sin `signature` concatenados sin separador.
+    """
+    if not client_secret or not query_params:
+        return False
+    provided = str(query_params.get("signature", "")).strip()
+    if not provided:
+        return False
+
+    parts = []
+    for k in sorted(query_params.keys()):
+        if k == "signature":
+            continue
+        parts.append(f"{k}={query_params[k]}")
+    message = "".join(parts)
+    expected = hmac.new(
+        client_secret.encode("utf-8"), message.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, provided)
+
+
+def sign_shopify_charge_payload(raw_body: str, timestamp: str, client_secret: str) -> str:
+    signed_content = f"{timestamp}.{raw_body}".encode("utf-8")
+    return hmac.new(client_secret.encode("utf-8"), signed_content, hashlib.sha256).hexdigest()
+
+
+def verify_shopify_charge_signature(
+    raw_body: str,
+    headers: Dict[str, Any],
+    client_secret: str,
+    tolerance_seconds: int = 300,
+    now_ts: Optional[int] = None,
+) -> bool:
+    if not client_secret:
+        return True
+    norm = {str(k).lower(): str(v) for k, v in (headers or {}).items() if v is not None}
+    got_sig = norm.get("x-pey-shopify-signature", "").strip()
+    got_ts = norm.get("x-pey-shopify-timestamp", "").strip()
+    if not got_sig or not got_ts:
+        return False
+    try:
+        ts_int = int(got_ts)
+    except ValueError:
+        return False
+    current = int(now_ts if now_ts is not None else time.time())
+    if abs(current - ts_int) > tolerance_seconds:
+        return False
+    expected = sign_shopify_charge_payload(raw_body, got_ts, client_secret)
+    return hmac.compare_digest(expected, got_sig)
+
+
+def verify_shopify_webhook_hmac(raw_body: str, headers: Dict[str, Any], client_secret: str) -> bool:
+    if not client_secret:
+        return False
+    norm = {str(k).lower(): str(v) for k, v in (headers or {}).items() if v is not None}
+    provided = norm.get("x-shopify-hmac-sha256", "").strip()
+    if not provided:
+        return False
+
+    digest = hmac.new(
+        client_secret.encode("utf-8"), raw_body.encode("utf-8"), hashlib.sha256
+    ).digest()
+    expected_b64 = base64.b64encode(digest).decode("ascii")
+    return hmac.compare_digest(expected_b64, provided)
+
+
+def exchange_oauth_code(
+    shop_domain: str,
+    code: str,
+    client_id: str,
+    client_secret: str,
+    requester: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    url = f"https://{shop_domain}/admin/oauth/access_token"
+    payload = json.dumps(
+        {"client_id": client_id, "client_secret": client_secret, "code": code}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        method="POST",
+        headers={"Content-Type": "application/json", "Accept": "application/json"},
+    )
+    if requester is not None:
+        return requester(req)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def mark_order_as_paid(
+    shop_domain: str,
+    access_token: str,
+    order_gid: str,
+    pey_ref: str,
+    graphql_sender: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Marca la orden como pagada en Shopify usando Admin GraphQL API (2025-01)
+    y agrega la etiqueta `codi-pey`.
+    """
+    if not shop_domain or not access_token or not order_gid:
+        return {"skipped": True}
+
+    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    mutation = """
+    mutation PeyMarkPaid($input: OrderMarkAsPaidInput!, $id: ID!, $tags: [String!]!) {
+      orderMarkAsPaid(input: $input) {
+        order { id displayFinancialStatus }
+        userErrors { field message }
+      }
+      tagsAdd(id: $id, tags: $tags) {
+        node { id }
+        userErrors { field message }
+      }
+    }
+    """
+    variables = {
+        "input": {"id": order_gid},
+        "id": order_gid,
+        "tags": ["codi-pey", f"pey-ref:{pey_ref}"] if pey_ref else ["codi-pey"],
+    }
+    body = json.dumps({"query": mutation, "variables": variables}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": access_token,
+        },
+    )
+    if graphql_sender is not None:
+        return graphql_sender(req)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
