@@ -194,6 +194,7 @@ class PeyShopifyBountyStack(Stack):
             ),
         )
 
+        api.root.add_method("GET", apigw.LambdaIntegration(health_fn))
         api.root.add_resource("health").add_method("GET", apigw.LambdaIntegration(health_fn))
 
         shopify_res = api.root.add_resource("shopify")

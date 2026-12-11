@@ -8,6 +8,7 @@ import urllib.parse
 from decimal import Decimal
 from typing import Any, Callable, Dict, Optional
 
+from demo_ui import render_shopify_demo_html
 from pey_client import PeyClient, PeyClientError, verify_standard_webhook
 from shopify_client import (
     exchange_oauth_code,
@@ -72,6 +73,15 @@ def health_check(
     pey_client: Optional[PeyClient] = None,
 ) -> Dict[str, Any]:
     client = pey_client or PeyClient()
+    req_path = (event.get("path") or event.get("resource") or "").strip()
+    if req_path == "/":
+        return _html_response(
+            200,
+            render_shopify_demo_html(
+                "production" if client.is_production else "sandbox",
+                bool(client.webhook_secret),
+            ),
+        )
     return _json_response(
         200,
         {
