@@ -7,7 +7,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Callable, Dict, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 SHOPIFY_DOMAIN_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9\-]*\.myshopify\.com$")
 
@@ -326,5 +326,132 @@ def fetch_shopify_order(
         "id": str(order.get("id") or order_gid),
         "name": str(order.get("name") or f"#{order_id}"),
         "status": str(order.get("displayFinancialStatus") or "PENDING").upper(),
+        "amount": float(money.get("amount") or 0),
+    }
+
+
+def list_shopify_orders(
+    shop_domain: str,
+    access_token: str,
+    limit: int = 10,
+    graphql_sender: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    if not shop_domain or not access_token:
+        return []
+    url = f"https://{shop_domain}/admin/api/2026-10/graphql.json"
+    query = """
+    query PeyListOrders($first: Int!) {
+      orders(first: $first, sortKey: CREATED_AT, reverse: true) {
+        nodes {
+          id
+          name
+          displayFinancialStatus
+          totalPriceSet {
+            shopMoney {
+              amount
+              currencyCode
+            }
+          }
+        }
+      }
+    }
+    """
+    body = json.dumps({"query": query, "variables": {"first": limit}}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Shopify-Access-Token": access_token,
+            "User-Agent": "pey-codi-shopify/1.1",
+        },
+    )
+    data = (
+        graphql_sender(req)
+        if graphql_sender is not None
+        else json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+    )
+    nodes = (((data.get("data") or {}).get("orders") or {}).get("nodes") or [])
+    out: List[Dict[str, Any]] = []
+    for n in nodes:
+        gid = str(n.get("id") or "")
+        numeric_id = gid.rsplit("/", 1)[-1]
+        money = ((n.get("totalPriceSet") or {}).get("shopMoney") or {})
+        out.append(
+            {
+                "orderId": numeric_id,
+                "gid": gid,
+                "name": str(n.get("name") or f"#{numeric_id}"),
+                "status": str(n.get("displayFinancialStatus") or "PENDING").upper(),
+                "amount": float(money.get("amount") or 0),
+                "currency": str(money.get("currencyCode") or "MXN"),
+            }
+        )
+    return out
+
+
+def find_shopify_order_by_name(
+    shop_domain: str,
+    access_token: str,
+    order_name: str,
+    graphql_sender: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    raw = (order_name or "").strip()
+    if not shop_domain or not access_token or not raw:
+        return None
+    if re.fullmatch(r"\d{8,}", raw):
+        found = fetch_shopify_order(shop_domain, access_token, raw, graphql_sender=graphql_sender)
+        if found:
+            return {"orderId": raw, "name": found["name"], "status": found["status"], "amount": found["amount"]}
+    norm = raw if raw.startswith("#") else f"#{raw}"
+    url = f"https://{shop_domain}/admin/api/2026-10/graphql.json"
+    query = """
+    query PeyFindOrder($q: String!) {
+      orders(first: 1, query: $q) {
+        nodes {
+          id
+          name
+          displayFinancialStatus
+          totalPriceSet {
+            shopMoney {
+              amount
+              currencyCode
+            }
+          }
+        }
+      }
+    }
+    """
+    body = json.dumps({"query": query, "variables": {"q": f"name:{norm}"}}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "X-Shopify-Access-Token": access_token,
+            "User-Agent": "pey-codi-shopify/1.1",
+        },
+    )
+    data = (
+        graphql_sender(req)
+        if graphql_sender is not None
+        else json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+    )
+    nodes = (((data.get("data") or {}).get("orders") or {}).get("nodes") or [])
+    if not nodes:
+        return None
+    n = nodes[0]
+    gid = str(n.get("id") or "")
+    numeric_id = gid.rsplit("/", 1)[-1]
+    money = ((n.get("totalPriceSet") or {}).get("shopMoney") or {})
+    return {
+        "orderId": numeric_id,
+        "gid": gid,
+        "name": str(n.get("name") or norm),
+        "status": str(n.get("displayFinancialStatus") or "PENDING").upper(),
         "amount": float(money.get("amount") or 0),
     }

@@ -9,12 +9,18 @@ import urllib.parse
 from decimal import Decimal
 from typing import Any, Callable, Dict, Optional
 
-from demo_ui import render_shopify_demo_html
+from demo_ui import (
+    render_shopify_admin_app_html,
+    render_shopify_demo_html,
+    render_shopify_pay_lookup_html,
+)
 from pey_client import PeyClient, PeyClientError, verify_standard_webhook
 from shopify_client import (
     exchange_oauth_code,
     fetch_shopify_order,
+    find_shopify_order_by_name,
     is_valid_shop_domain,
+    list_shopify_orders,
     mark_order_as_paid,
     refresh_offline_token,
     register_orders_create_webhook,
@@ -130,6 +136,18 @@ def shopify_auth(
             shops_table = auto_shops
 
     if path.endswith("/auth"):
+        if query.get("reauth") != "1":
+            existing_shop = shops_table.get_item(Key={"shopDomain": shop}).get("Item")
+            if existing_shop and existing_shop.get("accessToken") and not existing_shop.get("uninstalled"):
+                stage = (event.get("requestContext") or {}).get("stage", "prod")
+                api_base = f"/{stage}" if stage else ""
+                try:
+                    valid_tok = _get_valid_shop_token(shops_table, existing_shop)
+                    orders = list_shopify_orders(shop, valid_tok)
+                except Exception:
+                    orders = []
+                return _html_response(200, render_shopify_admin_app_html(shop, orders, api_base))
+
         nonce = secrets.token_hex(12)
         webhooks_table.put_item(
             Item={
@@ -341,6 +359,37 @@ def create_charge_or_page(
     if method == "GET":
         path_params = event.get("pathParameters") or {}
         order_ref = path_params.get("orderRef", "")
+        if not order_ref:
+            stage = (event.get("requestContext") or {}).get("stage", "prod")
+            api_base = f"/{stage}" if stage else ""
+            query = event.get("queryStringParameters") or {}
+            order_q = str(query.get("order", "")).strip()
+            if order_q and shops_table is not None:
+                scan_items = shops_table.scan(Limit=5).get("Items") or [] if hasattr(shops_table, "scan") else []
+                shop_item = next(
+                    (s for s in scan_items if s.get("accessToken") and not s.get("uninstalled")),
+                    None,
+                )
+                if shop_item:
+                    try:
+                        valid_tok = _get_valid_shop_token(shops_table, shop_item)
+                        found = find_shopify_order_by_name(shop_item["shopDomain"], valid_tok, order_q)
+                        if found and found.get("orderId"):
+                            return {
+                                "statusCode": 302,
+                                "headers": {"Location": f"{api_base}/pay/sh_{found['orderId']}"},
+                                "body": "",
+                            }
+                    except Exception:
+                        pass
+                return _html_response(
+                    200,
+                    render_shopify_pay_lookup_html(
+                        api_base,
+                        error_msg=f"No encontramos el pedido {order_q}. Verifica el número (ej. #1001).",
+                    ),
+                )
+            return _html_response(200, render_shopify_pay_lookup_html(api_base))
         item = orders_table.get_item(Key={"orderRef": order_ref}).get("Item")
         debug_reason = ""
         if not item:

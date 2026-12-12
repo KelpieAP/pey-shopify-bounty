@@ -358,3 +358,119 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
   </script>
 </body>
 </html>"""
+
+
+def render_shopify_admin_app_html(shop_domain: str, orders: list, api_base: str) -> str:
+    shop_esc = html.escape(shop_domain)
+    base_esc = html.escape(api_base)
+    rows_html = ""
+    for o in orders:
+        oid = html.escape(str(o.get("orderId", "")))
+        name = html.escape(str(o.get("name", f"#{oid}")))
+        amt = float(o.get("amount", 0))
+        cur = html.escape(str(o.get("currency", "MXN")))
+        st = str(o.get("status", "PENDING")).upper()
+        is_paid = st == "PAID"
+        badge_bg = "#ECFDF5" if is_paid else "#FFFBEB"
+        badge_fg = "#065F46" if is_paid else "#92400E"
+        badge_txt = "Pagado" if is_paid else "Pago pendiente"
+        pay_url = f"{base_esc}/pay/sh_{oid}"
+        rows_html += f"""
+        <div class="row">
+          <div>
+            <div style="font-weight:800;font-size:15px;">Pedido {name} <span class="badge" style="background:{badge_bg};color:{badge_fg};">{badge_txt}</span></div>
+            <div style="font-size:12px;color:#57534E;">Total: ${amt:.2f} {cur} · ID: {oid}</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <a class="btn-shop" href="{pay_url}" target="_blank" rel="noreferrer">Abrir QR CoDi®</a>
+            <button type="button" class="btn-ghost" onclick="copyLink(this, '{pay_url}')">Copiar link</button>
+          </div>
+        </div>"""
+
+    if not rows_html:
+        rows_html = '<div style="padding:20px;text-align:center;color:#57534E;font-size:13px;">Aún no hay pedidos en esta tienda. Crea un pedido en Shopify Admin y recarga esta pantalla.</div>'
+
+    return f"""<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pey CoDi® · Panel de Pedidos ({shop_esc})</title>
+  <style>
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF9F6; color: #111827; }}
+    .wrap {{ max-width: 860px; margin: 28px auto; padding: 0 18px 40px; }}
+    .top {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; }}
+    .pill {{ display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; background: #ECFDF5; color: #065F46; border: 1px solid #A7F3D0; font-size: 12px; font-weight: 700; }}
+    .card {{ background: #fff; border: 1px solid #E7E5E0; border-radius: 18px; padding: 18px; box-shadow: 0 1px 3px rgba(0,0,0,0.03); }}
+    .row {{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 12px; border-bottom: 1px solid #F1EFEA; }}
+    .row:last-child {{ border-bottom: none; }}
+    .badge {{ display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; margin-left: 6px; }}
+    .btn-shop {{ background: #008060; color: #fff; text-decoration: none; padding: 8px 14px; border-radius: 999px; font-size: 12px; font-weight: 700; }}
+    .btn-ghost {{ border: 1px solid #E7E5E0; background: #fff; color: #111827; padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; text-decoration: none; }}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <div class="pill">Conectada por OAuth · Webhook activo · $0.00 comisión</div>
+        <h1 style="margin:8px 0 2px;font-size:24px;">pey CoDi® · {shop_esc}</h1>
+        <div style="font-size:13px;color:#57534E;">Panel de pedidos reales conectados a AWS Lambda + DynamoDB.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn-ghost" href="{base_esc}/shopify/auth?shop={shop_esc}">Actualizar</a>
+        <a class="btn-ghost" href="{base_esc}/pay" target="_blank" rel="noreferrer">Portal Comprador</a>
+        <a class="btn-ghost" href="{base_esc}/" target="_blank" rel="noreferrer">Demo Pública</a>
+      </div>
+    </div>
+    <div class="card">{rows_html}</div>
+  </div>
+  <script>
+    function copyLink(btn, path) {{
+      const full = window.location.origin + path;
+      navigator.clipboard.writeText(full).then(() => {{
+        const prev = btn.textContent;
+        btn.textContent = '¡Copiado!';
+        setTimeout(() => btn.textContent = prev, 1500);
+      }});
+    }}
+  </script>
+</body>
+</html>"""
+
+
+def render_shopify_pay_lookup_html(api_base: str, error_msg: str = "") -> str:
+    base_esc = html.escape(api_base)
+    err_html = (
+        f'<div style="margin-top:12px;padding:10px 12px;border-radius:10px;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:13px;">{html.escape(error_msg)}</div>'
+        if error_msg
+        else ""
+    )
+    return f"""<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pagar pedido Shopify con CoDi® · pey</title>
+  <style>
+    * {{ box-sizing: border-box; }}
+    body {{ margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #FAF9F6; color: #111827; padding: 24px 16px; }}
+    .box {{ max-width: 440px; margin: 40px auto; background: #fff; border: 1px solid #E7E5E0; border-radius: 18px; padding: 26px; text-align: center; box-shadow: 0 2px 6px rgba(0,0,0,0.04); }}
+    input {{ width: 100%; padding: 12px 14px; border-radius: 12px; border: 1.5px solid #D6D3CD; font-size: 16px; text-align: center; margin: 14px 0; }}
+    button {{ width: 100%; padding: 13px; border: none; border-radius: 12px; background: #008060; color: #fff; font-weight: 800; font-size: 15px; cursor: pointer; }}
+  </style>
+</head>
+<body>
+  <div class="box">
+    <div style="font-size:11px;font-weight:700;color:#065F46;background:#ECFDF5;display:inline-block;padding:4px 10px;border-radius:999px;">SHOPIFY + CODI® VÍA PEY ($0.00 COMISIÓN)</div>
+    <h1 style="margin:12px 0 6px;font-size:22px;">Paga tu pedido con CoDi®</h1>
+    <p style="margin:0;color:#57534E;font-size:13px;">Ingresa tu número de pedido de Shopify (ejemplo: <strong>#1001</strong> o <strong>1001</strong>) para generar tu código QR al instante.</p>
+    <form method="GET" action="{base_esc}/pay">
+      <input name="order" type="text" placeholder="#1001" required />
+      <button type="submit">Ver QR CoDi®</button>
+    </form>
+    {err_html}
+  </div>
+</body>
+</html>"""

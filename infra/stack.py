@@ -209,6 +209,7 @@ class PeyShopifyBountyStack(Stack):
         charges_res.add_resource("{orderRef}").add_method("GET", apigw.LambdaIntegration(get_status_fn))
 
         pay_res = api.root.add_resource("pay")
+        pay_res.add_method("GET", apigw.LambdaIntegration(create_charge_fn))
         pay_res.add_resource("{orderRef}").add_method("GET", apigw.LambdaIntegration(create_charge_fn))
 
         webhooks_res = api.root.add_resource("webhooks")
