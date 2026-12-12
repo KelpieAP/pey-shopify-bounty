@@ -43,7 +43,7 @@ def render_qr_svg(qr_string: str) -> str:
         return ""
     buf = io.BytesIO()
     qr = segno.make(qr_string, error="m")
-    qr.save(buf, kind="svg", xmldecl=False, scale=6, border=2, dark="#0f172a")
+    qr.save(buf, kind="svg", xmldecl=False, scale=1, border=2, dark="#0f172a", omitsize=True)
     return buf.getvalue().decode("utf-8")
 
 
