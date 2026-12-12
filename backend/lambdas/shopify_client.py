@@ -124,6 +124,48 @@ def exchange_oauth_code(
         return json.loads(resp.read().decode("utf-8"))
 
 
+def register_orders_create_webhook(
+    shop_domain: str,
+    access_token: str,
+    callback_url: str,
+    graphql_sender: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Registra automáticamente el webhook `orders/create` en Shopify vía Admin GraphQL
+    para que cada pedido nuevo genere su cobro CoDi® en DynamoDB al instante.
+    """
+    if not shop_domain or not access_token or not callback_url:
+        return {"skipped": True}
+
+    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    mutation = """
+    mutation PeyRegisterOrdersWebhook($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
+      webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) {
+        webhookSubscription { id topic }
+        userErrors { field message }
+      }
+    }
+    """
+    variables = {
+        "topic": "ORDERS_CREATE",
+        "sub": {"callbackUrl": callback_url, "format": "JSON"},
+    }
+    body = json.dumps({"query": mutation, "variables": variables}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": access_token,
+        },
+    )
+    if graphql_sender is not None:
+        return graphql_sender(req)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
 def mark_order_as_paid(
     shop_domain: str,
     access_token: str,

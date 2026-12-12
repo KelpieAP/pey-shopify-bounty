@@ -14,6 +14,7 @@ from shopify_client import (
     exchange_oauth_code,
     is_valid_shop_domain,
     mark_order_as_paid,
+    register_orders_create_webhook,
     verify_shopify_app_proxy_signature,
     verify_shopify_charge_signature,
     verify_shopify_query_hmac,
@@ -134,7 +135,8 @@ def shopify_auth(
                 "ttl": int(time.time()) + 600,
             }
         )
-        host = (event.get("headers") or {}).get("Host", "")
+        headers_dict = event.get("headers") or {}
+        host = headers_dict.get("Host") or headers_dict.get("host") or ""
         stage = (event.get("requestContext") or {}).get("stage", "prod")
         redirect_uri = (
             f"https://{host}/{stage}/shopify/callback"
@@ -189,7 +191,37 @@ def shopify_auth(
         }
     )
 
-    return _json_response(200, {"ok": True, "shopDomain": shop, "installed": True})
+    webhook_registered = False
+    if oauth_requester is None and access_token:
+        headers_dict = event.get("headers") or {}
+        host = headers_dict.get("Host") or headers_dict.get("host") or ""
+        stage = (event.get("requestContext") or {}).get("stage", "prod")
+        if host:
+            try:
+                wh_res = register_orders_create_webhook(
+                    shop,
+                    access_token,
+                    f"https://{host}/{stage}/webhooks/shopify/orders-create",
+                )
+                errs = (
+                    (wh_res.get("data") or {})
+                    .get("webhookSubscriptionCreate", {})
+                    .get("userErrors")
+                    or []
+                )
+                webhook_registered = len(errs) == 0
+            except Exception:
+                webhook_registered = False
+
+    return _json_response(
+        200,
+        {
+            "ok": True,
+            "shopDomain": shop,
+            "installed": True,
+            "webhookRegistered": webhook_registered,
+        },
+    )
 
 
 def _create_shopify_order_charge(
@@ -331,17 +363,19 @@ def create_charge_or_page(
 </html>"""
         return _html_response(200, page)
 
-    # POST /charges
+    # POST /charges or POST /demo/charge
     try:
         raw_body = event.get("body") or "{}"
         headers = event.get("headers") or {}
         query = event.get("queryStringParameters") or {}
+        req_path = (event.get("path") or event.get("resource") or "").rstrip("/")
+        is_demo_route = req_path.endswith("/demo/charge")
         secret = (
             client_secret
             if client_secret is not None
             else os.getenv("SHOPIFY_CLIENT_SECRET", "")
         )
-        if secret:
+        if not is_demo_route and secret:
             hmac_ok = verify_shopify_charge_signature(raw_body, headers, secret)
             proxy_ok = verify_shopify_app_proxy_signature(query, secret)
             if not hmac_ok and not proxy_ok:
@@ -367,7 +401,7 @@ def create_charge_or_page(
             amount=amount,
             payment_method="push" if body.get("paymentMethod") == "push" else "qr",
             phone_number=str(body.get("phoneNumber", "")),
-            demo_mode=bool(body.get("demoMode", False)),
+            demo_mode=True if is_demo_route else bool(body.get("demoMode", False)),
             order_ref=body.get("orderRef"),
         )
         return _json_response(
@@ -515,6 +549,7 @@ def handle_shopify_webhook(
         order_name=order_name,
         amount=total_price,
         payment_method="qr",
+        order_ref=f"sh_{order_id}",
     )
     return _json_response(200, {"ok": True, "orderRef": item["orderRef"], "peyRef": item["peyRef"]})
 

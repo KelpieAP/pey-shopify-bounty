@@ -285,7 +285,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       setSteps('active', '', '');
 
       try {{
-        const res = await fetch(API_BASE + '/charges', {{
+        const res = await fetch(API_BASE + '/demo/charge', {{
           method: 'POST',
           headers: {{ 'Content-Type': 'application/json' }},
           body: JSON.stringify({{
