@@ -2,6 +2,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import secrets
 import time
 import urllib.parse
@@ -12,6 +13,7 @@ from demo_ui import render_shopify_demo_html
 from pey_client import PeyClient, PeyClientError, verify_standard_webhook
 from shopify_client import (
     exchange_oauth_code,
+    fetch_shopify_order,
     is_valid_shop_domain,
     mark_order_as_paid,
     register_orders_create_webhook,
@@ -293,17 +295,63 @@ def create_charge_or_page(
     context: Any = None,
     *,
     orders_table: Any = None,
+    shops_table: Any = None,
     pey_client: Optional[PeyClient] = None,
     client_secret: Optional[str] = None,
 ) -> Dict[str, Any]:
     method = str(event.get("httpMethod", "POST")).upper()
     if orders_table is None:
-        orders_table, _, _ = _get_tables()
+        auto_orders, _, auto_shops = _get_tables()
+        orders_table = auto_orders
+        if shops_table is None:
+            shops_table = auto_shops
 
     if method == "GET":
         path_params = event.get("pathParameters") or {}
         order_ref = path_params.get("orderRef", "")
         item = orders_table.get_item(Key={"orderRef": order_ref}).get("Item")
+        if not item:
+            m = re.fullmatch(r"sh_(\d+)", str(order_ref or ""))
+            if m and shops_table is not None:
+                numeric_order_id = m.group(1)
+                query = event.get("queryStringParameters") or {}
+                requested_shop = str(query.get("shop", "")).strip().lower()
+                shop_item = (
+                    shops_table.get_item(Key={"shopDomain": requested_shop}).get("Item")
+                    if requested_shop
+                    else None
+                )
+                if not shop_item and hasattr(shops_table, "scan"):
+                    scan_items = shops_table.scan(Limit=5).get("Items") or []
+                    shop_item = next(
+                        (s for s in scan_items if s.get("accessToken") and not s.get("uninstalled")),
+                        None,
+                    )
+                if shop_item and shop_item.get("accessToken"):
+                    try:
+                        order_data = fetch_shopify_order(
+                            shop_item["shopDomain"],
+                            shop_item["accessToken"],
+                            numeric_order_id,
+                        )
+                        if order_data and order_data.get("amount", 0) > 0:
+                            item = _create_shopify_order_charge(
+                                orders_table,
+                                pey_client or PeyClient(),
+                                shop_domain=shop_item["shopDomain"],
+                                order_id=numeric_order_id,
+                                order_gid=order_data["id"],
+                                order_name=order_data["name"],
+                                amount=order_data["amount"],
+                                payment_method="qr",
+                                demo_mode=False,
+                                order_ref=order_ref,
+                            )
+                            if order_data.get("status") == "PAID":
+                                item["status"] = "PAID"
+                                orders_table.put_item(Item=item)
+                    except Exception:
+                        item = None
         if not item:
             return _html_response(404, "<h1>Cobro CoDi® no encontrado</h1>")
 
@@ -330,7 +378,8 @@ def create_charge_or_page(
             )
         else:
             status_block = (
-                f'<div style="margin:14px auto;display:inline-block;padding:12px;border:2px solid #0f172a;border-radius:14px;background:#fff;">{svg_html}</div>'
+                '<style>.pey-qr-box svg{display:block;width:100%;height:auto;}</style>'
+                f'<div class="pey-qr-box" style="margin:14px auto;width:240px;max-width:100%;padding:12px;border:2px solid #0f172a;border-radius:14px;background:#fff;">{svg_html}</div>'
                 '<p id="st" style="color:#0284c7;font-weight:600;">Esperando pago CoDi® en tiempo real ($0.00 comisión)...</p>'
             )
 

@@ -148,7 +148,7 @@ def register_orders_create_webhook(
     """
     variables = {
         "topic": "ORDERS_CREATE",
-        "sub": {"callbackUrl": callback_url, "format": "JSON"},
+        "sub": {"uri": callback_url, "format": "JSON"},
     }
     body = json.dumps({"query": mutation, "variables": variables}).encode("utf-8")
     req = urllib.request.Request(
@@ -212,3 +212,60 @@ def mark_order_as_paid(
         return graphql_sender(req)
     with urllib.request.urlopen(req, timeout=10) as resp:
         return json.loads(resp.read().decode("utf-8"))
+
+
+def fetch_shopify_order(
+    shop_domain: str,
+    access_token: str,
+    order_id: str,
+    graphql_sender: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    Consulta una orden existente en Shopify vía Admin GraphQL (2025-01)
+    para generar su cobro CoDi® bajo demanda desde `/pay/sh_{orderId}`.
+    """
+    if not shop_domain or not access_token or not order_id:
+        return None
+
+    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    query = """
+    query PeyGetOrder($id: ID!) {
+      order(id: $id) {
+        id
+        name
+        displayFinancialStatus
+        totalPriceSet {
+          shopMoney {
+            amount
+            currencyCode
+          }
+        }
+      }
+    }
+    """
+    order_gid = f"gid://shopify/Order/{order_id}"
+    body = json.dumps({"query": query, "variables": {"id": order_gid}}).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "X-Shopify-Access-Token": access_token,
+        },
+    )
+    data = (
+        graphql_sender(req)
+        if graphql_sender is not None
+        else json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+    )
+    order = (data.get("data") or {}).get("order")
+    if not order:
+        return None
+    money = ((order.get("totalPriceSet") or {}).get("shopMoney") or {})
+    return {
+        "id": str(order.get("id") or order_gid),
+        "name": str(order.get("name") or f"#{order_id}"),
+        "status": str(order.get("displayFinancialStatus") or "PENDING").upper(),
+        "amount": float(money.get("amount") or 0),
+    }
