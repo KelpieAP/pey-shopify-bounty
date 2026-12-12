@@ -310,9 +310,14 @@ def create_charge_or_page(
         path_params = event.get("pathParameters") or {}
         order_ref = path_params.get("orderRef", "")
         item = orders_table.get_item(Key={"orderRef": order_ref}).get("Item")
+        debug_reason = ""
         if not item:
             m = re.fullmatch(r"sh_(\d+)", str(order_ref or ""))
-            if m and shops_table is not None:
+            if not m:
+                debug_reason = "invalid_ref_format"
+            elif shops_table is None:
+                debug_reason = "no_shops_table"
+            else:
                 numeric_order_id = m.group(1)
                 query = event.get("queryStringParameters") or {}
                 requested_shop = str(query.get("shop", "")).strip().lower()
@@ -327,14 +332,18 @@ def create_charge_or_page(
                         (s for s in scan_items if s.get("accessToken") and not s.get("uninstalled")),
                         None,
                     )
-                if shop_item and shop_item.get("accessToken"):
+                if not shop_item or not shop_item.get("accessToken"):
+                    debug_reason = "no_installed_shop"
+                else:
                     try:
                         order_data = fetch_shopify_order(
                             shop_item["shopDomain"],
                             shop_item["accessToken"],
                             numeric_order_id,
                         )
-                        if order_data and order_data.get("amount", 0) > 0:
+                        if not order_data or order_data.get("amount", 0) <= 0:
+                            debug_reason = "no_order_data"
+                        else:
                             item = _create_shopify_order_charge(
                                 orders_table,
                                 pey_client or PeyClient(),
@@ -350,9 +359,12 @@ def create_charge_or_page(
                             if order_data.get("status") == "PAID":
                                 item["status"] = "PAID"
                                 orders_table.put_item(Item=item)
-                    except Exception:
+                    except Exception as exc:
+                        debug_reason = str(exc)
                         item = None
         if not item:
+            if (event.get("queryStringParameters") or {}).get("debug") == "1":
+                return _html_response(404, f"<h1>Cobro CoDi® no encontrado</h1><p>{html.escape(debug_reason)}</p>")
             return _html_response(404, "<h1>Cobro CoDi® no encontrado</h1>")
 
         is_paid = item.get("status") == "PAID"

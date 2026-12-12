@@ -137,7 +137,7 @@ def register_orders_create_webhook(
     if not shop_domain or not access_token or not callback_url:
         return {"skipped": True}
 
-    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    url = f"https://{shop_domain}/admin/api/2026-10/graphql.json"
     mutation = """
     mutation PeyRegisterOrdersWebhook($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
       webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) {
@@ -158,6 +158,7 @@ def register_orders_create_webhook(
         headers={
             "Content-Type": "application/json",
             "X-Shopify-Access-Token": access_token,
+            "User-Agent": "pey-codi-shopify/1.1",
         },
     )
     if graphql_sender is not None:
@@ -180,7 +181,7 @@ def mark_order_as_paid(
     if not shop_domain or not access_token or not order_gid:
         return {"skipped": True}
 
-    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    url = f"https://{shop_domain}/admin/api/2026-10/graphql.json"
     mutation = """
     mutation PeyMarkPaid($input: OrderMarkAsPaidInput!, $id: ID!, $tags: [String!]!) {
       orderMarkAsPaid(input: $input) {
@@ -206,6 +207,7 @@ def mark_order_as_paid(
         headers={
             "Content-Type": "application/json",
             "X-Shopify-Access-Token": access_token,
+            "User-Agent": "pey-codi-shopify/1.1",
         },
     )
     if graphql_sender is not None:
@@ -227,7 +229,7 @@ def fetch_shopify_order(
     if not shop_domain or not access_token or not order_id:
         return None
 
-    url = f"https://{shop_domain}/admin/api/2025-01/graphql.json"
+    url = f"https://{shop_domain}/admin/api/2026-10/graphql.json"
     query = """
     query PeyGetOrder($id: ID!) {
       order(id: $id) {
@@ -252,6 +254,7 @@ def fetch_shopify_order(
         headers={
             "Content-Type": "application/json",
             "X-Shopify-Access-Token": access_token,
+            "User-Agent": "pey-codi-shopify/1.1",
         },
     )
     data = (
@@ -261,6 +264,8 @@ def fetch_shopify_order(
     )
     order = (data.get("data") or {}).get("order")
     if not order:
+        if data.get("errors"):
+            raise RuntimeError(f"Shopify GraphQL error: {data.get('errors')}")
         return None
     money = ((order.get("totalPriceSet") or {}).get("shopMoney") or {})
     return {
