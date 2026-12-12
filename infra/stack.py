@@ -158,9 +158,9 @@ class PeyShopifyBountyStack(Stack):
 
         shops_table.grant_read_write_data(shopify_auth_fn)
         shops_table.grant_read_write_data(shopify_wh_fn)
-        shops_table.grant_read_data(pey_wh_fn)
-        shops_table.grant_read_data(create_charge_fn)
-        shops_table.grant_read_data(get_status_fn)
+        shops_table.grant_read_write_data(pey_wh_fn)
+        shops_table.grant_read_write_data(create_charge_fn)
+        shops_table.grant_read_write_data(get_status_fn)
 
         orders_table.grant_read_write_data(create_charge_fn)
         orders_table.grant_read_write_data(get_status_fn)

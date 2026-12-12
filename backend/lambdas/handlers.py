@@ -16,6 +16,7 @@ from shopify_client import (
     fetch_shopify_order,
     is_valid_shop_domain,
     mark_order_as_paid,
+    refresh_offline_token,
     register_orders_create_webhook,
     verify_shopify_app_proxy_signature,
     verify_shopify_charge_signature,
@@ -184,12 +185,17 @@ def shopify_auth(
     )
     access_token = str(token_data.get("access_token", ""))
 
+    now_ts = int(time.time())
+    expires_in = token_data.get("expires_in")
+    expires_at = now_ts + int(expires_in) if expires_in is not None else 0
     shops_table.put_item(
         Item={
             "shopDomain": shop,
             "accessToken": access_token,
+            "refreshToken": str(token_data.get("refresh_token", "")),
+            "expiresAt": expires_at,
             "scope": str(token_data.get("scope", scopes)),
-            "installedAt": int(time.time()),
+            "installedAt": now_ts,
         }
     )
 
@@ -224,6 +230,32 @@ def shopify_auth(
             "webhookRegistered": webhook_registered,
         },
     )
+
+
+def _get_valid_shop_token(shops_table: Any, shop_item: Optional[Dict[str, Any]]) -> str:
+    if not shop_item:
+        return ""
+    token = str(shop_item.get("accessToken", "") or "")
+    refresh_tok = str(shop_item.get("refreshToken", "") or "")
+    expires_at = int(shop_item.get("expiresAt", 0) or 0)
+    if expires_at > 0 and expires_at - 120 <= int(time.time()) and refresh_tok:
+        client_id = os.getenv("SHOPIFY_CLIENT_ID", "")
+        client_secret = os.getenv("SHOPIFY_CLIENT_SECRET", "")
+        if client_id and client_secret and shop_item.get("shopDomain"):
+            refreshed = refresh_offline_token(
+                shop_item["shopDomain"], refresh_tok, client_id, client_secret
+            )
+            new_token = str(refreshed.get("access_token", "") or "")
+            if new_token:
+                shop_item["accessToken"] = new_token
+                if refreshed.get("refresh_token"):
+                    shop_item["refreshToken"] = str(refreshed["refresh_token"])
+                if refreshed.get("expires_in") is not None:
+                    shop_item["expiresAt"] = int(time.time()) + int(refreshed["expires_in"])
+                if shops_table is not None:
+                    shops_table.put_item(Item=shop_item)
+                return new_token
+    return token
 
 
 def _create_shopify_order_charge(
@@ -336,9 +368,10 @@ def create_charge_or_page(
                     debug_reason = "no_installed_shop"
                 else:
                     try:
+                        valid_token = _get_valid_shop_token(shops_table, shop_item)
                         order_data = fetch_shopify_order(
                             shop_item["shopDomain"],
-                            shop_item["accessToken"],
+                            valid_token,
                             numeric_order_id,
                         )
                         if not order_data or order_data.get("amount", 0) <= 0:
@@ -533,7 +566,7 @@ def get_charge_status(
                         if shop_domain and shops_table is not None
                         else None
                     )
-                    token = (shop_item or {}).get("accessToken", "")
+                    token = _get_valid_shop_token(shops_table, shop_item)
                     if shop_domain and token:
                         res = mark_order_as_paid(
                             shop_domain,
@@ -678,7 +711,7 @@ def handle_pey_webhook(
 
         shop_domain = order_item.get("shopDomain", "")
         shop_item = shops_table.get_item(Key={"shopDomain": shop_domain}).get("Item") if shop_domain else None
-        token = (shop_item or {}).get("accessToken", "")
+        token = _get_valid_shop_token(shops_table, shop_item)
         if shop_domain and token:
             shopify_sync = mark_order_as_paid(
                 shop_domain,

@@ -4,6 +4,8 @@ import hmac
 import json
 import re
 import time
+import urllib.error
+import urllib.parse
 import urllib.request
 from typing import Any, Callable, Dict, Optional
 
@@ -109,14 +111,59 @@ def exchange_oauth_code(
     requester: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     url = f"https://{shop_domain}/admin/oauth/access_token"
-    payload = json.dumps(
-        {"client_id": client_id, "client_secret": client_secret, "code": code}
+    payload = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "grant_type": "authorization_code",
+            "code": code,
+            "expiring": "1",
+        }
     ).encode("utf-8")
     req = urllib.request.Request(
         url,
         data=payload,
         method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json"},
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": "pey-codi-shopify/1.1",
+        },
+    )
+    if requester is not None:
+        return requester(req)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def refresh_offline_token(
+    shop_domain: str,
+    refresh_token: str,
+    client_id: str,
+    client_secret: str,
+    requester: Optional[Callable[[urllib.request.Request], Dict[str, Any]]] = None,
+) -> Dict[str, Any]:
+    """
+    Rota un offline access token expirado de Shopify (`grant_type=refresh_token`).
+    """
+    url = f"https://{shop_domain}/admin/oauth/access_token"
+    payload = urllib.parse.urlencode(
+        {
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "grant_type": "refresh_token",
+            "refresh_token": refresh_token,
+        }
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=payload,
+        method="POST",
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "User-Agent": "pey-codi-shopify/1.1",
+        },
     )
     if requester is not None:
         return requester(req)
@@ -157,6 +204,7 @@ def register_orders_create_webhook(
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "X-Shopify-Access-Token": access_token,
             "User-Agent": "pey-codi-shopify/1.1",
         },
@@ -206,6 +254,7 @@ def mark_order_as_paid(
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "X-Shopify-Access-Token": access_token,
             "User-Agent": "pey-codi-shopify/1.1",
         },
@@ -253,15 +302,20 @@ def fetch_shopify_order(
         method="POST",
         headers={
             "Content-Type": "application/json",
+            "Accept": "application/json",
             "X-Shopify-Access-Token": access_token,
             "User-Agent": "pey-codi-shopify/1.1",
         },
     )
-    data = (
-        graphql_sender(req)
-        if graphql_sender is not None
-        else json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
-    )
+    try:
+        data = (
+            graphql_sender(req)
+            if graphql_sender is not None
+            else json.loads(urllib.request.urlopen(req, timeout=10).read().decode("utf-8"))
+        )
+    except urllib.error.HTTPError as exc:
+        err_body = exc.read().decode("utf-8", "ignore")[:300]
+        raise RuntimeError(f"Shopify HTTP {exc.code}: {err_body}") from exc
     order = (data.get("data") or {}).get("order")
     if not order:
         if data.get("errors"):
