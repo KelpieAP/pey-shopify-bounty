@@ -4,6 +4,9 @@ Aplicación **CoDi® (\$0 comisión)** para **Shopify** construida 100% sobre el
 
 - **Video Demo (YouTube):** https://youtu.be/rcbOwB_3dsc
 - **Demo en vivo (AWS):** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/
+- **Portal Comprador (`/pay`):** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/pay
+- **Panel OAuth Tienda Shopify:** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com
+- **Health Check AWS:** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/health
 
 ## Arquitectura Serverless en AWS
 

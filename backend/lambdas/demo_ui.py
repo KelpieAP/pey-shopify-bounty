@@ -69,6 +69,17 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     .hero {{ padding: 26px 0 18px; }}
     .hero h1 {{ margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }}
     .hero p {{ margin: 0; color: var(--muted); font-size: 14px; max-width: 720px; }}
+    .judge-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }}
+    @media (max-width: 820px) {{ .judge-grid {{ grid-template-columns: 1fr; }} }}
+    .judge-card {{
+      display: block; text-decoration: none; color: inherit;
+      background: #fff; border: 1px solid var(--border); border-radius: 16px;
+      padding: 14px 16px; transition: border-color .15s ease, transform .15s ease;
+    }}
+    .judge-card:hover {{ border-color: var(--shop); transform: translateY(-1px); }}
+    .judge-tag {{ font-size: 11px; font-weight: 800; color: var(--shop); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }}
+    .judge-title {{ font-size: 14px; font-weight: 800; color: var(--ink); margin-bottom: 3px; }}
+    .judge-desc {{ font-size: 12px; color: var(--muted); }}
     .grid {{ display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }}
     @media (max-width: 820px) {{ .grid {{ grid-template-columns: 1fr; }} }}
     .card {{
@@ -153,6 +164,9 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       </div>
       <div class="actions">
         <span class="pill"><span class="dot"></span>$0.00 comisión bancaria</span>
+        <a class="btn-ghost" href="/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com" target="_blank" rel="noreferrer">Panel OAuth</a>
+        <a class="btn-ghost" href="/prod/pay" target="_blank" rel="noreferrer">Portal /pay</a>
+        <a class="btn-ghost" href="https://youtu.be/rcbOwB_3dsc" target="_blank" rel="noreferrer">Video Demo</a>
         <button class="btn-ghost" type="button" onclick="resetDemo()">Reiniciar</button>
         <a class="btn-dark" href="https://github.com/KelpieAP/pey-shopify-bounty" target="_blank" rel="noreferrer">GitHub</a>
       </div>
@@ -166,6 +180,24 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
         Demo interactiva desplegada con <strong>AWS CDK + Python 3.12 Lambdas + API Gateway + DynamoDB</strong>.
         Simula un pedido de <code>demo-store.myshopify.com</code> y págalo con <strong>$0.01 MXN</strong> vía CoDi®.
       </p>
+    </section>
+
+    <section class="judge-grid" aria-label="Accesos en vivo para evaluadores">
+      <a class="judge-card" href="/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com" target="_blank" rel="noreferrer">
+        <div class="judge-tag">OAuth 2026 · Tienda Real</div>
+        <div class="judge-title">Panel de Pedidos Shopify →</div>
+        <div class="judge-desc">Pedidos reales (#1001–#1003) conectados con OAuth, rotación de tokens y webhook ORDERS_CREATE.</div>
+      </a>
+      <a class="judge-card" href="/prod/pay" target="_blank" rel="noreferrer">
+        <div class="judge-tag">Experiencia Comprador</div>
+        <div class="judge-title">Portal /prod/pay →</div>
+        <div class="judge-desc">Consulta el pedido #1003 y verifica su recibo CoDi® de $0.01 MXN ya liquidado en tiempo real.</div>
+      </a>
+      <a class="judge-card" href="https://youtu.be/rcbOwB_3dsc" target="_blank" rel="noreferrer">
+        <div class="judge-tag">Video Demo (1:28) + Salud AWS</div>
+        <div class="judge-title">Ver pago real desde Santander →</div>
+        <div class="judge-desc">Escaneo real del QR #1003, webhook HMAC-SHA256 y actualización automática a Pagado en Shopify.</div>
+      </a>
     </section>
 
     <div class="grid">
