@@ -488,7 +488,7 @@ def create_charge_or_page(
     <p style="margin:0 0 12px;color:#475569;font-size:13px;">{shop_esc} · Total: <strong>{amount_str}</strong></p>
     {status_block}
     <footer style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
-      <div>Creado por <strong>Kelpie Alcalá</strong> con asistencia de <strong>Antigravity</strong> · Código: <a href="https://github.com/KelpieAP/pey-shopify-bounty" style="color:#0284c7;">GitHub</a></div>
+      <div>Creado por <strong>Kelpie Alcalá</strong> · Código: <a href="https://github.com/KelpieAP/pey-shopify-bounty" style="color:#0284c7;">GitHub</a></div>
       <div style="margin-top:4px;">Aviso de Privacidad (LFPDPPP): Los datos del pedido se usan únicamente para conciliar el cobro CoDi® vía pey. No almacena tarjetas ni contraseñas. No es producto oficial de pey ni de Banxico.</div>
     </footer>
   </main>
