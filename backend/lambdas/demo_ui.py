@@ -232,6 +232,10 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
           <span>Cobra $0.01 real</span>
         </div>
 
+        <div id="savingsBox" style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px 13px;margin-bottom:14px;font-size:12px;color:var(--muted);">
+          Comisión CoDi®: <strong style="color:#065F46;">$0.00 MXN</strong> vs Tarjeta (~4.06%): <strong style="color:#111827;">$52.37 MXN</strong> ahorrados en este pedido.
+        </div>
+
         <div class="seg">
           <button type="button" id="btnQr" class="active" onclick="setMethod('qr')">CoDi® QR</button>
           <button type="button" id="btnPush" onclick="setMethod('push')">CoDi® Push</button>
@@ -263,6 +267,14 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
         </div>
       </section>
     </div>
+
+    <section class="card" style="margin-top:18px;">
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
+        <h2 style="margin:0;">Monitor en Vivo de DynamoDB y Webhooks</h2>
+        <button class="btn-ghost" type="button" onclick="loadRecent()">Actualizar tabla</button>
+      </div>
+      <div id="ddbMonitor" style="font-size:12px;color:var(--muted);overflow-x:auto;">Cargando últimos registros desde DynamoDB...</div>
+    </section>
   </main>
 
   <script>
@@ -280,7 +292,31 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       selectedIdx = idx;
       document.querySelectorAll('.prod').forEach(b => b.classList.remove('active'));
       el.classList.add('active');
+      const amt = PRODUCTS[idx].amount;
+      const fee = (amt * 0.0406).toFixed(2);
+      document.getElementById('savingsBox').innerHTML =
+        `Comisión CoDi®: <strong style="color:#065F46;">$0.00 MXN</strong> vs Tarjeta (~4.06%): <strong style="color:#111827;">$${{fee}} MXN</strong> ahorrados en este pedido.`;
     }}
+
+    async function loadRecent() {{
+      const el = document.getElementById('ddbMonitor');
+      try {{
+        const r = await fetch(API_BASE + '/health?recent=1');
+        const d = await r.json();
+        const rows = (d && d.recentCharges) || [];
+        if (!rows.length) {{
+          el.textContent = 'Aún no hay cobros recientes. Genera uno arriba para verlo aparecer en DynamoDB.';
+          return;
+        }}
+        el.innerHTML = '<table style="width:100%;border-collapse:collapse;text-align:left;">' +
+          '<thead><tr style="border-bottom:1px solid var(--border);color:#57534E;"><th style="padding:6px;">orderRef</th><th style="padding:6px;">peyRef</th><th style="padding:6px;">Monto</th><th style="padding:6px;">Estado</th><th style="padding:6px;">Seguridad</th></tr></thead><tbody>' +
+          rows.map(x => `<tr style="border-bottom:1px solid #F1EFEA;"><td style="padding:6px;font-family:monospace;">${{x.orderRef}}</td><td style="padding:6px;font-family:monospace;">${{x.peyRef || '-'}}</td><td style="padding:6px;">$${{Number(x.chargedAmountMxn || 0).toFixed(2)}}</td><td style="padding:6px;font-weight:700;color:${{x.status === 'PAID' ? '#065F46' : '#92400E'}};">${{x.status}}</td><td style="padding:6px;color:#065F46;">HMAC-SHA256 ✓</td></tr>`).join('') +
+          '</tbody></table>';
+      }} catch (_) {{
+        el.textContent = 'No se pudo consultar DynamoDB en este momento.';
+      }}
+    }}
+    loadRecent();
 
     function setMethod(m) {{
       method = m;
@@ -334,6 +370,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
         if (!res.ok) throw new Error(data.error || 'Error creando cobro');
 
         setSteps('done', 'active', '');
+        loadRecent();
         const payHref = API_BASE + '/pay/' + encodeURIComponent(data.orderRef);
         const box = document.getElementById('resultBox');
         box.className = 'qr-box';

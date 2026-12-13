@@ -166,6 +166,7 @@ class PeyShopifyBountyStack(Stack):
         orders_table.grant_read_write_data(get_status_fn)
         orders_table.grant_read_write_data(shopify_wh_fn)
         orders_table.grant_read_write_data(pey_wh_fn)
+        orders_table.grant_read_data(health_fn)
 
         webhooks_table.grant_read_write_data(pey_wh_fn)
         webhooks_table.grant_read_write_data(shopify_wh_fn)

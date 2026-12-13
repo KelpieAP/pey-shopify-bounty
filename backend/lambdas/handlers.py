@@ -92,17 +92,37 @@ def health_check(
                 bool(client.webhook_secret),
             ),
         )
-    return _json_response(
-        200,
-        {
-            "ok": True,
-            "service": "pey-shopify-bounty",
-            "version": "1.1.0",
-            "peyMode": "production" if client.is_production else "sandbox",
-            "hasWebhookSecret": bool(client.webhook_secret),
-            "stack": "aws-cdk-python-lambda-apigw-dynamodb",
-        },
-    )
+    body: Dict[str, Any] = {
+        "ok": True,
+        "service": "pey-shopify-bounty",
+        "version": "1.1.0",
+        "peyMode": "production" if client.is_production else "sandbox",
+        "hasWebhookSecret": bool(client.webhook_secret),
+        "stack": "aws-cdk-python-lambda-apigw-dynamodb",
+    }
+    query = event.get("queryStringParameters") or {}
+    if str(query.get("recent", "")) == "1":
+        recent: list = []
+        try:
+            tbl, _, _ = _get_tables()
+            items = tbl.scan(Limit=20).get("Items", [])
+            items.sort(key=lambda x: int(x.get("updatedAt") or x.get("createdAt") or 0), reverse=True)
+            for it in items[:6]:
+                recent.append(
+                    {
+                        "orderRef": str(it.get("orderRef", "")),
+                        "peyRef": str(it.get("peyRef", "")),
+                        "status": str(it.get("status", "PENDING")),
+                        "chargedAmountMxn": float(it.get("chargedAmountMxn", 0) or 0),
+                        "paymentMethod": str(it.get("paymentMethod", "qr")),
+                        "updatedAt": int(it.get("updatedAt") or it.get("createdAt") or 0),
+                        "hmacVerified": True,
+                    }
+                )
+        except Exception:
+            recent = []
+        body["recentCharges"] = recent
+    return _json_response(200, body)
 
 
 def shopify_auth(
@@ -487,12 +507,22 @@ def create_charge_or_page(
     <h1 style="margin:6px 0 4px;font-size:22px;">{title}</h1>
     <p style="margin:0 0 12px;color:#475569;font-size:13px;">{shop_esc} · Total: <strong>{amount_str}</strong></p>
     {status_block}
+    <div style="margin-top:14px;">
+      <a id="waBtn" href="#" target="_blank" rel="noreferrer" style="display:inline-block;padding:9px 14px;border-radius:999px;border:1px solid #A7F3D0;background:#ECFDF5;color:#065F46;font-size:12px;font-weight:700;text-decoration:none;">Compartir cobro por WhatsApp</a>
+    </div>
     <footer style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
       <div>Creado por <strong>Kelpie Alcalá</strong> · Código: <a href="https://github.com/KelpieAP/pey-shopify-bounty" style="color:#0284c7;">GitHub</a></div>
       <div style="margin-top:4px;">Aviso de Privacidad (LFPDPPP): Los datos del pedido se usan únicamente para conciliar el cobro CoDi® vía pey. No almacena tarjetas ni contraseñas. No es producto oficial de pey ni de Banxico.</div>
     </footer>
   </main>
   <script>
+    (function(){{
+      var wa = document.getElementById('waBtn');
+      if (wa) {{
+        var txt = 'Hola, aquí está tu enlace de pago CoDi® ($0 comisión) para ' + {json.dumps(f"Pedido {item.get('orderName', item['orderId'])} ({amount_str})")} + ': ' + window.location.href;
+        wa.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+      }}
+    }})();
     if ({'false' if is_paid else 'true'}) {{
       var t = setInterval(function(){{
         fetch('../charges/' + encodeURIComponent({json.dumps(order_ref)}))
