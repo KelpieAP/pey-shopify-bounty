@@ -2,6 +2,9 @@
 
 Aplicación **CoDi® (\$0 comisión)** para **Shopify** construida 100% sobre el stack requerido para los bounties de **pey** en Hackatón México 2026: **AWS CDK + AWS Lambda (Python 3.12) + API Gateway + DynamoDB**.
 
+- **Video Demo (YouTube):** https://youtu.be/rcbOwB_3dsc
+- **Demo en vivo (AWS):** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/
+
 ## Arquitectura Serverless en AWS
 
 ```mermaid
