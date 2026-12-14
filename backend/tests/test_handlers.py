@@ -9,8 +9,10 @@ import unittest
 from pathlib import Path
 
 LAMBDAS_DIR = str(Path(__file__).resolve().parent.parent / "lambdas")
-if LAMBDAS_DIR not in sys.path:
-    sys.path.insert(0, LAMBDAS_DIR)
+LAYER_DIR = str(Path(__file__).resolve().parent.parent / "layer" / "python")
+for p in (LAMBDAS_DIR, LAYER_DIR):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
 from handlers import (  # noqa: E402
     create_charge_or_page,
@@ -301,6 +303,56 @@ class TestShopifyBountyHandlers(unittest.TestCase):
             pey_client=self.client,
         )
         self.assertEqual(json.loads(st_res["body"])["status"], "PAID")
+
+        # Paid /pay/{orderRef} page should say "Compartir comprobante" + Volver a la Demo AWS
+        paid_page = create_charge_or_page(
+            {"httpMethod": "GET", "pathParameters": {"orderRef": "sh_5001_fixed"}},
+            orders_table=self.orders,
+            shops_table=self.shops,
+        )
+        self.assertEqual(paid_page["statusCode"], 200)
+        self.assertIn("Compartir comprobante por WhatsApp", paid_page["body"])
+        self.assertIn("Volver a la Demo AWS", paid_page["body"])
+
+        # /health HTML view + /demo/charge simulate_webhook idempotency
+        h_html = health_check(
+            {"path": "/health", "headers": {"Accept": "text/html"}},
+            pey_client=self.client,
+        )
+        self.assertEqual(h_html["statusCode"], 200)
+        self.assertIn("Salud AWS", h_html["body"])
+
+        demo_res = create_charge_or_page(
+            {
+                "httpMethod": "POST",
+                "path": "/demo/charge",
+                "body": json.dumps({"orderId": "2041", "amount": 1290, "paymentMethod": "qr", "demoMode": True}),
+                "headers": {},
+            },
+            orders_table=self.orders,
+            shops_table=self.shops,
+            pey_client=self.client,
+        )
+        self.assertEqual(demo_res["statusCode"], 200)
+        d_ref = json.loads(demo_res["body"])["orderRef"]
+
+        s1 = create_charge_or_page(
+            {"httpMethod": "POST", "path": "/demo/charge", "body": json.dumps({"action": "simulate_webhook", "orderRef": d_ref}), "headers": {}},
+            orders_table=self.orders,
+            shops_table=self.shops,
+            pey_client=self.client,
+        )
+        self.assertEqual(s1["statusCode"], 200)
+        self.assertFalse(json.loads(s1["body"])["idempotent"])
+
+        s2 = create_charge_or_page(
+            {"httpMethod": "POST", "path": "/demo/charge", "body": json.dumps({"action": "simulate_webhook", "orderRef": d_ref}), "headers": {}},
+            orders_table=self.orders,
+            shops_table=self.shops,
+            pey_client=self.client,
+        )
+        self.assertEqual(s2["statusCode"], 200)
+        self.assertTrue(json.loads(s2["body"])["idempotent"])
 
 
 if __name__ == "__main__":

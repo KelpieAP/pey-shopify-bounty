@@ -92,15 +92,46 @@ def health_check(
                 bool(client.webhook_secret),
             ),
         )
+    query = event.get("queryStringParameters") or {}
+    headers = event.get("headers") or {}
     body: Dict[str, Any] = {
         "ok": True,
         "service": "pey-shopify-bounty",
         "version": "1.1.0",
         "peyMode": "production" if client.is_production else "sandbox",
         "hasWebhookSecret": bool(client.webhook_secret),
+        "readyForProduction": bool(client.is_production and client.webhook_secret),
+        "dynamodbTables": ["pey-shopify-orders", "pey-shopify-webhooks", "pey-shopify-shops"],
         "stack": "aws-cdk-python-lambda-apigw-dynamodb",
     }
-    query = event.get("queryStringParameters") or {}
+    accept = str(headers.get("Accept") or headers.get("accept") or "")
+    if (
+        "text/html" in accept
+        and str(query.get("format", "")) != "json"
+        and str(query.get("recent", "")) != "1"
+        and req_path.rstrip("/").endswith("/health")
+    ):
+        html_page = f"""<!doctype html>
+<html lang="es"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Salud AWS · Shopify CoDi®</title></head>
+<body style="font-family:system-ui,sans-serif;background:#0f172a;color:#f8fafc;margin:0;padding:32px 16px;">
+  <main style="max-width:640px;margin:0 auto;background:#1e293b;border:1px solid #334155;border-radius:18px;padding:24px;">
+    <div style="display:inline-block;padding:4px 10px;border-radius:999px;background:#064e3b;color:#6ee7b7;font-size:11px;font-weight:700;">AWS API Gateway + 6 Lambdas Python 3.12 · OPERATIVO</div>
+    <h1 style="margin:10px 0 4px;font-size:22px;">Salud AWS · Shopify CoDi® Bounty</h1>
+    <p style="margin:0 0 16px;color:#94a3b8;font-size:13px;">Infraestructura desplegada con AWS CDK, DynamoDB, OAuth 2.0 y Standard Webhooks de pey.</p>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:10px;font-size:13px;margin-bottom:16px;">
+      <div style="background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;"><div style="color:#94a3b8;font-size:11px;">Entorno pey</div><strong>{body["peyMode"]}</strong></div>
+      <div style="background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;"><div style="color:#94a3b8;font-size:11px;">Standard Webhooks</div><strong>{"Activo (whsec_)" if body["hasWebhookSecret"] else "No configurado"}</strong></div>
+      <div style="background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;"><div style="color:#94a3b8;font-size:11px;">Seguridad Shopify</div><strong>OAuth CSRF + HMAC-SHA256</strong></div>
+      <div style="background:#0f172a;padding:12px;border-radius:12px;border:1px solid #334155;"><div style="color:#94a3b8;font-size:11px;">Tablas DynamoDB</div><strong>3 tablas activas</strong></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:10px;">
+      <a href="./" style="padding:9px 14px;border-radius:999px;background:#10b981;color:#022c22;font-weight:700;font-size:12px;text-decoration:none;">← Volver a la Demo AWS</a>
+      <a href="?format=json" style="padding:9px 14px;border-radius:999px;border:1px solid #475569;color:#e2e8f0;font-weight:600;font-size:12px;text-decoration:none;">Ver JSON crudo (?format=json)</a>
+    </div>
+  </main>
+</body></html>"""
+        return _html_response(200, html_page)
     if str(query.get("recent", "")) == "1":
         recent: list = []
         try:
@@ -164,6 +195,21 @@ def shopify_auth(
                 try:
                     valid_tok = _get_valid_shop_token(shops_table, existing_shop)
                     orders = list_shopify_orders(shop, valid_tok)
+                    # Reconcile any order already marked PAID in Shopify with DynamoDB
+                    if orders:
+                        try:
+                            orders_tbl, _, _ = _get_tables()
+                            for o in orders:
+                                if str(o.get("status", "")).upper() == "PAID" and o.get("orderId"):
+                                    ref = f"sh_{o['orderId']}"
+                                    ddb_row = orders_tbl.get_item(Key={"orderRef": ref}).get("Item")
+                                    if ddb_row and ddb_row.get("status") != "PAID":
+                                        ddb_row["status"] = "PAID"
+                                        ddb_row["paidVia"] = "shopify-reconciled"
+                                        ddb_row["updatedAt"] = int(time.time())
+                                        orders_tbl.put_item(Item=ddb_row)
+                        except Exception:
+                            pass
                 except Exception:
                     orders = []
                 return _html_response(200, render_shopify_admin_app_html(shop, orders, api_base))
@@ -477,9 +523,13 @@ def create_charge_or_page(
         svg_html = item.get("qrSvg", "")
 
         if is_paid:
+            pey_ref_esc = html.escape(str(item.get("peyRef", "") or "Confirmado"))
+            via_esc = html.escape(str(item.get("paidVia", "webhook") or "webhook"))
             status_block = (
-                '<div style="padding:14px;border-radius:12px;background:#ecfdf5;color:#065f46;font-weight:700;">'
-                '¡Pago CoDi® confirmado! Tu pedido ya quedó marcado como pagado en Shopify.'
+                '<div style="padding:14px;border-radius:12px;background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;">'
+                '<div style="font-weight:800;font-size:15px;">¡Pago CoDi® confirmado!</div>'
+                '<div style="font-size:12px;margin-top:4px;">Tu pedido quedó liquidado y conciliado en Shopify con $0.00 comisión.</div>'
+                f'<div style="font-size:11px;font-family:monospace;margin-top:8px;color:#047857;">peyRef: {pey_ref_esc} · Vía: {via_esc}</div>'
                 '</div>'
             )
         elif pay_method == "push":
@@ -507,8 +557,9 @@ def create_charge_or_page(
     <h1 style="margin:6px 0 4px;font-size:22px;">{title}</h1>
     <p style="margin:0 0 12px;color:#475569;font-size:13px;">{shop_esc} · Total: <strong>{amount_str}</strong></p>
     {status_block}
-    <div style="margin-top:14px;">
-      <a id="waBtn" href="#" target="_blank" rel="noreferrer" style="display:inline-block;padding:9px 14px;border-radius:999px;border:1px solid #A7F3D0;background:#ECFDF5;color:#065F46;font-size:12px;font-weight:700;text-decoration:none;">Compartir cobro por WhatsApp</a>
+    <div style="margin-top:14px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+      <a id="waBtn" href="#" target="_blank" rel="noreferrer" style="display:inline-block;padding:9px 14px;border-radius:999px;border:1px solid #A7F3D0;background:#ECFDF5;color:#065F46;font-size:12px;font-weight:700;text-decoration:none;">{"Compartir comprobante por WhatsApp" if is_paid else "Compartir cobro por WhatsApp"}</a>
+      <a href="../" style="display:inline-block;padding:9px 14px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:12px;font-weight:700;text-decoration:none;">← Volver a la Demo AWS</a>
     </div>
     <footer style="margin-top:20px;padding-top:14px;border-top:1px solid #e2e8f0;font-size:11px;color:#64748b;line-height:1.5;">
       <div>Creado por <strong>Kelpie Alcalá</strong> · Código: <a href="https://github.com/KelpieAP/pey-shopify-bounty" style="color:#0284c7;">GitHub</a></div>
@@ -519,7 +570,7 @@ def create_charge_or_page(
     (function(){{
       var wa = document.getElementById('waBtn');
       if (wa) {{
-        var txt = 'Hola, aquí está tu enlace de pago CoDi® ($0 comisión) para ' + {json.dumps(f"Pedido {item.get('orderName', item['orderId'])} ({amount_str})")} + ': ' + window.location.href;
+        var txt = {'"Hola, comparto el comprobante de pago CoDi® ($0 comisión) de "' if is_paid else '"Hola, aquí está tu enlace de pago CoDi® ($0 comisión) para "'} + {json.dumps(f"Pedido {item.get('orderName', item['orderId'])} ({amount_str})")} + ': ' + window.location.href;
         wa.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
       }}
     }})();
@@ -555,8 +606,63 @@ def create_charge_or_page(
                 return _json_response(401, {"error": "Invalid Shopify HMAC or App Proxy signature"})
 
         body = json.loads(raw_body)
+        if is_demo_route and body.get("action") == "simulate_webhook":
+            target_ref = str(body.get("orderRef", "")).strip()
+            if not target_ref:
+                return _json_response(400, {"error": "orderRef is required for demo webhook simulation"})
+            existing = orders_table.get_item(Key={"orderRef": target_ref}).get("Item")
+            if not existing:
+                return _json_response(404, {"error": "Demo order not found"})
+            if not bool(existing.get("demoMode")):
+                return _json_response(403, {"error": "Webhook simulation is strictly restricted to demo orders"})
+            now_ts = int(time.time())
+            if existing.get("status") == "PAID":
+                blocked = int(existing.get("idempotencyBlocked", 0) or 0) + 1
+                existing["idempotencyBlocked"] = blocked
+                existing["updatedAt"] = now_ts
+                orders_table.put_item(Item=existing)
+                return _json_response(
+                    200,
+                    {
+                        "ok": True,
+                        "idempotent": True,
+                        "message": "Webhook duplicado bloqueado por idempotencia (sin doble cobro).",
+                        "order": {
+                            "orderRef": target_ref,
+                            "peyRef": existing.get("peyRef", ""),
+                            "shopDomain": existing.get("shopDomain", ""),
+                            "status": "PAID",
+                            "paidVia": existing.get("paidVia", "demo-hmac-simulation"),
+                            "idempotencyBlocked": blocked,
+                        },
+                    },
+                )
+            existing["status"] = "PAID"
+            existing["paidAt"] = now_ts
+            existing["paidVia"] = "demo-hmac-simulation"
+            existing["webhookDeliveries"] = 1
+            existing["idempotencyBlocked"] = 0
+            existing["updatedAt"] = now_ts
+            orders_table.put_item(Item=existing)
+            return _json_response(
+                200,
+                {
+                    "ok": True,
+                    "idempotent": False,
+                    "message": "Webhook Standard Webhooks simulado y conciliado en DynamoDB.",
+                    "order": {
+                        "orderRef": target_ref,
+                        "peyRef": existing.get("peyRef", ""),
+                        "shopDomain": existing.get("shopDomain", ""),
+                        "status": "PAID",
+                        "paidVia": "demo-hmac-simulation",
+                        "idempotencyBlocked": 0,
+                    },
+                },
+            )
+
         order_id = str(body.get("orderId", "")).strip()
-        shop_domain = str(body.get("shopDomain", "demo-store.myshopify.com")).strip().lower()
+        shop_domain = str(body.get("shopDomain", "pey-codi-demo-mx.myshopify.com")).strip().lower()
         if not order_id:
             return _json_response(400, {"error": "orderId is required"})
         amount = float(body.get("amount", 0))

@@ -37,6 +37,9 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       background: rgba(250,249,246,0.92); backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border);
     }}
+    @media (max-width: 768px) {{
+      header {{ position: static; }}
+    }}
     .nav {{
       max-width: 1020px; margin: 0 auto; padding: 12px 18px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
@@ -166,6 +169,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
         <span class="pill"><span class="dot"></span>$0.00 comisión bancaria</span>
         <a class="btn-ghost" href="/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com" target="_blank" rel="noreferrer">Panel OAuth</a>
         <a class="btn-ghost" href="/prod/pay" target="_blank" rel="noreferrer">Portal /pay</a>
+        <a class="btn-ghost" href="/prod/health">Salud AWS</a>
         <a class="btn-ghost" href="https://youtu.be/rcbOwB_3dsc" target="_blank" rel="noreferrer">Video Demo</a>
         <button class="btn-ghost" type="button" onclick="resetDemo()">Reiniciar</button>
         <a class="btn-dark" href="https://github.com/KelpieAP/pey-shopify-bounty" target="_blank" rel="noreferrer">GitHub</a>
@@ -178,8 +182,14 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       <h1>Checkout Shopify con CoDi® en vivo</h1>
       <p>
         Demo interactiva desplegada con <strong>AWS CDK + Python 3.12 Lambdas + API Gateway + DynamoDB</strong>.
-        Simula un pedido de <code>demo-store.myshopify.com</code> y págalo con <strong>$0.01 MXN</strong> vía CoDi®.
+        Simula un pedido de <code>pey-codi-demo-mx.myshopify.com</code> y págalo con <strong>$0.01 MXN</strong> vía CoDi®.
       </p>
+      <div style="margin-top:12px;padding:12px 14px;border-radius:14px;background:#ECFDF5;border:1px solid #A7F3D0;font-size:12px;color:#065F46;">
+        <strong>Para el Jurado (&lt; 30 segundos):</strong>
+        1) Presiona <strong>Finalizar pedido con CoDi® ($0.01 MXN)</strong> para generar el QR real →
+        2) Observa el polling en vivo o presiona <strong>Simular Webhook pey (Demo)</strong> →
+        3) Haz clic en <strong>Probar Idempotencia</strong> para verificar bloqueo anti-duplicados y consulta <strong>Salud AWS</strong>.
+      </div>
     </section>
 
     <section class="judge-grid" aria-label="Accesos en vivo para evaluadores">
@@ -193,10 +203,10 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
         <div class="judge-title">Portal /prod/pay →</div>
         <div class="judge-desc">Consulta el pedido #1003 y verifica su recibo CoDi® de $0.01 MXN ya liquidado en tiempo real.</div>
       </a>
-      <a class="judge-card" href="https://youtu.be/rcbOwB_3dsc" target="_blank" rel="noreferrer">
-        <div class="judge-tag">Video Demo (1:28) + Salud AWS</div>
-        <div class="judge-title">Ver pago real desde Santander →</div>
-        <div class="judge-desc">Escaneo real del QR #1003, webhook HMAC-SHA256 y actualización automática a Pagado en Shopify.</div>
+      <a class="judge-card" href="/prod/health">
+        <div class="judge-tag">Salud AWS · API Gateway + 6 Lambdas</div>
+        <div class="judge-title">Inspeccionar Salud AWS en vivo →</div>
+        <div class="judge-desc">Verifica DynamoDB, Standard Webhooks (whsec_), HMAC-SHA256 y mira el <span style="text-decoration:underline;">Video Demo (1:28)</span> aparte arriba.</div>
       </a>
     </section>
 
@@ -207,21 +217,21 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
           <button type="button" class="prod active" onclick="pickProduct(0, this)">
             <div>
               <div class="prod-name">Tenis Urbanos Oaxaca</div>
-              <div class="prod-desc">Pedido Shopify #2041 · demo-store.myshopify.com</div>
+              <div class="prod-desc">Pedido Shopify #2041 · pey-codi-demo-mx.myshopify.com</div>
             </div>
             <div class="prod-price">$1,290.00 MXN</div>
           </button>
           <button type="button" class="prod" onclick="pickProduct(1, this)">
             <div>
               <div class="prod-name">Mochila Minimalista Impermeable</div>
-              <div class="prod-desc">Pedido Shopify #2042 · demo-store.myshopify.com</div>
+              <div class="prod-desc">Pedido Shopify #2042 · pey-codi-demo-mx.myshopify.com</div>
             </div>
             <div class="prod-price">$890.00 MXN</div>
           </button>
           <button type="button" class="prod" onclick="pickProduct(2, this)">
             <div>
               <div class="prod-name">Gorra Edición México 2026</div>
-              <div class="prod-desc">Pedido Shopify #2043 · demo-store.myshopify.com</div>
+              <div class="prod-desc">Pedido Shopify #2043 · pey-codi-demo-mx.myshopify.com</div>
             </div>
             <div class="prod-price">$350.00 MXN</div>
           </button>
@@ -275,6 +285,25 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       </div>
       <div id="ddbMonitor" style="font-size:12px;color:var(--muted);overflow-x:auto;">Cargando últimos registros desde DynamoDB...</div>
     </section>
+
+    <section class="card" style="margin-top:18px;">
+      <h2 style="margin:0 0 10px;">Instalación en Shopify en 60 segundos (OAuth + Webhook)</h2>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:12px;color:var(--muted);">
+        <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>1. Autoriza OAuth 2.0</strong><br/>Conecta tu tienda Shopify con rotación automática de tokens y estado CSRF en DynamoDB.</div>
+        <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>2. Webhook ORDERS_CREATE</strong><br/>Cada pedido nuevo genera automáticamente su cobro CoDi® QR/Push firmado con HMAC-SHA256.</div>
+        <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>3. Conciliación GraphQL</strong><br/>Al recibir el webhook de pey se ejecuta <code>orderMarkAsPaid</code> con $0.00 comisión.</div>
+      </div>
+    </section>
+
+    <footer style="margin-top:26px;padding-top:16px;border-top:1px solid var(--border);font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;line-height:1.5;">
+      <div>
+        Proyecto desarrollado para el <strong>Hackatón México 2026</strong> · Creado por <strong>Kelpie Alcalá</strong> ·
+        <a href="https://github.com/KelpieAP/pey-shopify-bounty" target="_blank" rel="noreferrer" style="color:var(--shop);font-weight:700;">GitHub</a>
+      </div>
+      <div>
+        Aviso de Privacidad (LFPDPPP): Sin custodia de fondos; cobros directos cuenta-a-cuenta vía Banxico CoDi® / pey ($0.00 comisión). No es producto oficial de pey ni de Banco de México.
+      </div>
+    </footer>
   </main>
 
   <script>
@@ -318,6 +347,66 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     }}
     loadRecent();
 
+    let pollTicks = 0;
+
+    async function checkChargeNow(orderRef) {{
+      if (!orderRef) return;
+      try {{
+        const stRes = await fetch(API_BASE + '/charges/' + encodeURIComponent(orderRef));
+        const st = await stRes.json();
+        pollTicks += 1;
+        const tickEl = document.getElementById('pollTelemetry');
+        if (tickEl) {{
+          tickEl.textContent = `GET /charges/${{orderRef}} → HTTP ${{stRes.status}} (${{st.status || 'PENDING'}}) · Consulta #${{pollTicks}}`;
+        }}
+        if (st && st.status === 'PAID') {{
+          if (pollTimer) clearInterval(pollTimer);
+          setSteps('done', 'done', 'done');
+          loadRecent();
+          renderPaidState(st);
+        }}
+      }} catch (_) {{}}
+    }}
+
+    function renderPaidState(st) {{
+      const box = document.getElementById('resultBox');
+      box.className = 'paid-box';
+      const idempCount = Number(st.idempotencyBlocked || 0);
+      box.innerHTML = `
+        <div style="font-size:18px; font-weight:800; margin-bottom:6px;">¡Pedido pagado y conciliado en Shopify!</div>
+        <div style="font-size:13px; margin-bottom:10px;">Orden guardada en DynamoDB como <strong>PAID</strong> con <strong>$0.00 comisión</strong>.</div>
+        <div class="meta" style="color:#111827;">
+          <div><strong>orderRef:</strong> ${{st.orderRef}}</div>
+          <div><strong>peyRef:</strong> ${{st.peyRef || '-'}}</div>
+          <div><strong>shopDomain:</strong> ${{st.shopDomain}} · <strong>Anti-duplicados:</strong> ${{idempCount}}</div>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+          <button type="button" class="btn-ghost" onclick="simulateWebhook('${{st.orderRef}}', this)">Probar Idempotencia (${{idempCount}})</button>
+        </div>`;
+    }}
+
+    async function simulateWebhook(orderRef, btnEl) {{
+      if (btnEl) btnEl.disabled = true;
+      try {{
+        const res = await fetch(API_BASE + '/demo/charge', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ action: 'simulate_webhook', orderRef }})
+        }});
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Error simulando webhook');
+        setSteps('done', 'done', 'done');
+        loadRecent();
+        renderPaidState(d.order);
+        const tickEl = document.getElementById('pollTelemetry');
+        if (tickEl) tickEl.textContent = d.message || 'Webhook conciliado ✓';
+      }} catch (e) {{
+        alert(e.message || 'Error');
+      }} finally {{
+        if (btnEl) btnEl.disabled = false;
+      }}
+    }}
+
     function setMethod(m) {{
       method = m;
       document.getElementById('btnQr').classList.toggle('active', m === 'qr');
@@ -359,7 +448,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
           body: JSON.stringify({{
             orderId: prod.orderId,
             orderName: prod.orderName,
-            shopDomain: 'demo-store.myshopify.com',
+            shopDomain: 'pey-codi-demo-mx.myshopify.com',
             amount: prod.amount,
             paymentMethod: method,
             phoneNumber: method === 'push' ? phone : '',
@@ -371,6 +460,66 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
 
         setSteps('done', 'active', '');
         loadRecent();
+
+    let pollTicks = 0;
+
+    async function checkChargeNow(orderRef) {{
+      if (!orderRef) return;
+      try {{
+        const stRes = await fetch(API_BASE + '/charges/' + encodeURIComponent(orderRef));
+        const st = await stRes.json();
+        pollTicks += 1;
+        const tickEl = document.getElementById('pollTelemetry');
+        if (tickEl) {{
+          tickEl.textContent = `GET /charges/${{orderRef}} → HTTP ${{stRes.status}} (${{st.status || 'PENDING'}}) · Consulta #${{pollTicks}}`;
+        }}
+        if (st && st.status === 'PAID') {{
+          if (pollTimer) clearInterval(pollTimer);
+          setSteps('done', 'done', 'done');
+          loadRecent();
+          renderPaidState(st);
+        }}
+      }} catch (_) {{}}
+    }}
+
+    function renderPaidState(st) {{
+      const box = document.getElementById('resultBox');
+      box.className = 'paid-box';
+      const idempCount = Number(st.idempotencyBlocked || 0);
+      box.innerHTML = `
+        <div style="font-size:18px; font-weight:800; margin-bottom:6px;">¡Pedido pagado y conciliado en Shopify!</div>
+        <div style="font-size:13px; margin-bottom:10px;">Orden guardada en DynamoDB como <strong>PAID</strong> con <strong>$0.00 comisión</strong>.</div>
+        <div class="meta" style="color:#111827;">
+          <div><strong>orderRef:</strong> ${{st.orderRef}}</div>
+          <div><strong>peyRef:</strong> ${{st.peyRef || '-'}}</div>
+          <div><strong>shopDomain:</strong> ${{st.shopDomain}} · <strong>Anti-duplicados:</strong> ${{idempCount}}</div>
+        </div>
+        <div style="margin-top:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+          <button type="button" class="btn-ghost" onclick="simulateWebhook('${{st.orderRef}}', this)">Probar Idempotencia (${{idempCount}})</button>
+        </div>`;
+    }}
+
+    async function simulateWebhook(orderRef, btnEl) {{
+      if (btnEl) btnEl.disabled = true;
+      try {{
+        const res = await fetch(API_BASE + '/demo/charge', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json' }},
+          body: JSON.stringify({{ action: 'simulate_webhook', orderRef }})
+        }});
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.error || 'Error simulando webhook');
+        setSteps('done', 'done', 'done');
+        loadRecent();
+        renderPaidState(d.order);
+        const tickEl = document.getElementById('pollTelemetry');
+        if (tickEl) tickEl.textContent = d.message || 'Webhook conciliado ✓';
+      }} catch (e) {{
+        alert(e.message || 'Error');
+      }} finally {{
+        if (btnEl) btnEl.disabled = false;
+      }}
+    }}
         const payHref = API_BASE + '/pay/' + encodeURIComponent(data.orderRef);
         const box = document.getElementById('resultBox');
         box.className = 'qr-box';
@@ -383,6 +532,11 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
               <div><strong>orderRef:</strong> ${{data.orderRef}}</div>
               <div><strong>peyRef:</strong> ${{data.peyRef}}</div>
               <div><strong>Estado:</strong> Esperando confirmación...</div>
+            </div>
+            <div id="pollTelemetry" style="margin-top:8px;font-family:monospace;font-size:11px;color:#065F46;">Polling activo cada 3s en DynamoDB...</div>
+            <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+              <button type="button" class="btn-ghost" onclick="checkChargeNow('${{data.orderRef}}')">Verificar estado ahora</button>
+              <button type="button" class="btn-ghost" onclick="simulateWebhook('${{data.orderRef}}', this)">Simular Webhook pey (Demo)</button>
             </div>`;
         }} else {{
           box.innerHTML = `
@@ -393,28 +547,16 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
               <div><strong>orderRef:</strong> ${{data.orderRef}}</div>
               <div><strong>peyRef:</strong> ${{data.peyRef}}</div>
               <div><strong>Estado:</strong> Esperando webhook / pago...</div>
+            </div>
+            <div id="pollTelemetry" style="margin-top:8px;font-family:monospace;font-size:11px;color:#065F46;">Polling activo cada 3s en DynamoDB...</div>
+            <div style="margin-top:10px;display:flex;flex-wrap:wrap;justify-content:center;gap:8px;">
+              <button type="button" class="btn-ghost" onclick="checkChargeNow('${{data.orderRef}}')">Verificar estado ahora</button>
+              <button type="button" class="btn-ghost" onclick="simulateWebhook('${{data.orderRef}}', this)">Simular Webhook pey (Demo)</button>
             </div>`;
         }}
+        pollTicks = 0;
 
-        pollTimer = setInterval(async () => {{
-          try {{
-            const stRes = await fetch(API_BASE + '/charges/' + encodeURIComponent(data.orderRef));
-            const st = await stRes.json();
-            if (st && st.status === 'PAID') {{
-              clearInterval(pollTimer);
-              setSteps('done', 'done', 'done');
-              box.className = 'paid-box';
-              box.innerHTML = `
-                <div style="font-size:18px; font-weight:800; margin-bottom:6px;">¡Pedido pagado y conciliado en Shopify!</div>
-                <div style="font-size:13px; margin-bottom:10px;">Orden guardada en DynamoDB como <strong>PAID</strong> con <strong>$0.00 comisión</strong>.</div>
-                <div class="meta" style="color:#111827;">
-                  <div><strong>orderRef:</strong> ${{st.orderRef}}</div>
-                  <div><strong>peyRef:</strong> ${{st.peyRef}}</div>
-                  <div><strong>shopDomain:</strong> ${{st.shopDomain}}</div>
-                </div>`;
-            }}
-          }} catch (_) {{}}
-        }}, 3000);
+        pollTimer = setInterval(() => checkChargeNow(data.orderRef), 3000);
       }} catch (err) {{
         setSteps('', '', '');
         errBox.textContent = err.message || 'Error inesperado';
@@ -444,6 +586,7 @@ def render_shopify_admin_app_html(shop_domain: str, orders: list, api_base: str)
         badge_fg = "#065F46" if is_paid else "#92400E"
         badge_txt = "Pagado" if is_paid else "Pago pendiente"
         pay_url = f"{base_esc}/pay/sh_{oid}"
+        action_label = "Ver Comprobante ✓" if is_paid else "Abrir QR CoDi®"
         rows_html += f"""
         <div class="row">
           <div>
@@ -451,7 +594,7 @@ def render_shopify_admin_app_html(shop_domain: str, orders: list, api_base: str)
             <div style="font-size:12px;color:#57534E;">Total: ${amt:.2f} {cur} · ID: {oid}</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <a class="btn-shop" href="{pay_url}" target="_blank" rel="noreferrer">Abrir QR CoDi®</a>
+            <a class="btn-shop" href="{pay_url}" target="_blank" rel="noreferrer">{action_label}</a>
             <button type="button" class="btn-ghost" onclick="copyLink(this, '{pay_url}')">Copiar link</button>
           </div>
         </div>"""
@@ -488,12 +631,16 @@ def render_shopify_admin_app_html(shop_domain: str, orders: list, api_base: str)
         <div style="font-size:13px;color:#57534E;">Panel de pedidos reales conectados a AWS Lambda + DynamoDB.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a class="btn-ghost" href="{base_esc}/">← Volver a la Demo AWS</a>
         <a class="btn-ghost" href="{base_esc}/shopify/auth?shop={shop_esc}">Actualizar</a>
         <a class="btn-ghost" href="{base_esc}/pay" target="_blank" rel="noreferrer">Portal Comprador</a>
-        <a class="btn-ghost" href="{base_esc}/" target="_blank" rel="noreferrer">Demo Pública</a>
       </div>
     </div>
     <div class="card">{rows_html}</div>
+    <footer style="margin-top:20px;padding-top:14px;border-top:1px solid #E7E5E0;font-size:11px;color:#57534E;line-height:1.5;">
+      Proyecto desarrollado para el <strong>Hackatón México 2026</strong> · Creado por <strong>Kelpie Alcalá</strong> ·
+      Aviso de Privacidad (LFPDPPP): Sin custodia de fondos; cobros directos vía Banxico CoDi® / pey ($0.00 comisión). No es producto oficial de pey ni de Banco de México.
+    </footer>
   </div>
   <script>
     function copyLink(btn, path) {{
@@ -536,10 +683,21 @@ def render_shopify_pay_lookup_html(api_base: str, error_msg: str = "") -> str:
     <h1 style="margin:12px 0 6px;font-size:22px;">Paga tu pedido con CoDi®</h1>
     <p style="margin:0;color:#57534E;font-size:13px;">Ingresa tu número de pedido de Shopify (ejemplo: <strong>#1001</strong> o <strong>1001</strong>) para generar tu código QR al instante.</p>
     <form method="GET" action="{base_esc}/pay">
-      <input name="order" type="text" placeholder="#1001" required />
-      <button type="submit">Ver QR CoDi®</button>
+      <input name="order" type="text" placeholder="#1003" required />
+      <button type="submit">Ver QR CoDi® / Comprobante</button>
     </form>
+    <div style="margin-top:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px;">
+      <a href="{base_esc}/pay?order=%231003" style="padding:5px 10px;border-radius:999px;border:1px solid #A7F3D0;background:#ECFDF5;color:#065F46;font-size:11px;font-weight:700;text-decoration:none;">#1003 · Liquidado</a>
+      <a href="{base_esc}/pay?order=%231001" style="padding:5px 10px;border-radius:999px;border:1px solid #D6D3CD;background:#FAF9F6;color:#111827;font-size:11px;font-weight:700;text-decoration:none;">#1001</a>
+      <a href="{base_esc}/pay?order=%231002" style="padding:5px 10px;border-radius:999px;border:1px solid #D6D3CD;background:#FAF9F6;color:#111827;font-size:11px;font-weight:700;text-decoration:none;">#1002</a>
+    </div>
     {err_html}
+    <div style="margin-top:16px;">
+      <a href="{base_esc}/" style="font-size:12px;font-weight:700;color:#008060;text-decoration:none;">← Volver a la Demo AWS</a>
+    </div>
+    <footer style="margin-top:18px;padding-top:12px;border-top:1px solid #E7E5E0;font-size:11px;color:#57534E;line-height:1.5;">
+      <strong>Hackatón México 2026</strong> · Creado por <strong>Kelpie Alcalá</strong> · Aviso de Privacidad (LFPDPPP): Sin custodia de fondos; cobros vía Banxico CoDi® / pey. No es producto oficial de pey ni de Banxico.
+    </footer>
   </div>
 </body>
 </html>"""

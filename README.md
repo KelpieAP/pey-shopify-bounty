@@ -8,6 +8,12 @@ Aplicación **CoDi® (\$0 comisión)** para **Shopify** construida 100% sobre el
 - **Panel OAuth Tienda Shopify:** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com
 - **Health Check AWS:** https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/health
 
+## Para el Jurado (Verificación en 30 segundos)
+
+1. Abre la **[Demo en vivo en AWS](https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/)** y presiona **Finalizar pedido con CoDi® ($0.01 MXN)** para invocar API Gateway + Lambda Python y generar un QR CoDi® real en `<svg>`.
+2. Observa la telemetría de polling en vivo contra DynamoDB (`GET /charges/{orderRef}`), o presiona **Simular Webhook pey (Demo)** → **Probar Idempotencia** para validar `PENDING → PAID` y el bloqueo anti-duplicados.
+3. Revisa **[Portal `/pay`](https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/pay)** (`#1003 · Liquidado`), **[Panel OAuth](https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/shopify/auth?shop=pey-codi-demo-mx.myshopify.com)** y **[Salud AWS](https://924nab1mj7.execute-api.us-east-1.amazonaws.com/prod/health)**.
+
 ## Arquitectura Serverless en AWS
 
 ```mermaid
