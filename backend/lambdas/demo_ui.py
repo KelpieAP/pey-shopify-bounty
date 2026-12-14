@@ -39,7 +39,9 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     }}
     @media (max-width: 768px) {{
       header {{ position: static; }}
+      .steps-3 {{ grid-template-columns: 1fr !important; }}
     }}
+    .steps-3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; font-size: 12px; color: var(--muted); }}
     .nav {{
       max-width: 1020px; margin: 0 auto; padding: 12px 18px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
@@ -288,7 +290,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
 
     <section class="card" style="margin-top:18px;">
       <h2 style="margin:0 0 10px;">Instalación en Shopify en 60 segundos (OAuth + Webhook)</h2>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;font-size:12px;color:var(--muted);">
+      <div class="steps-3">
         <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>1. Autoriza OAuth 2.0</strong><br/>Conecta tu tienda Shopify con rotación automática de tokens y estado CSRF en DynamoDB.</div>
         <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>2. Webhook ORDERS_CREATE</strong><br/>Cada pedido nuevo genera automáticamente su cobro CoDi® QR/Push firmado con HMAC-SHA256.</div>
         <div style="background:#FAF9F6;border:1px solid var(--border);border-radius:12px;padding:10px;"><strong>3. Conciliación GraphQL</strong><br/>Al recibir el webhook de pey se ejecuta <code>orderMarkAsPaid</code> con $0.00 comisión.</div>
@@ -585,7 +587,7 @@ def render_shopify_admin_app_html(shop_domain: str, orders: list, api_base: str)
         badge_bg = "#ECFDF5" if is_paid else "#FFFBEB"
         badge_fg = "#065F46" if is_paid else "#92400E"
         badge_txt = "Pagado" if is_paid else "Pago pendiente"
-        pay_url = f"{base_esc}/pay/sh_{oid}"
+        pay_url = f"{base_esc}/pay/sh_{oid}?settled=1" if is_paid else f"{base_esc}/pay/sh_{oid}"
         action_label = "Ver Comprobante ✓" if is_paid else "Abrir QR CoDi®"
         rows_html += f"""
         <div class="row">

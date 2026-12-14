@@ -515,6 +515,14 @@ def create_charge_or_page(
                 return _html_response(404, f"<h1>Cobro CoDi® no encontrado</h1><p>{html.escape(debug_reason)}</p>")
             return _html_response(404, "<h1>Cobro CoDi® no encontrado</h1>")
 
+        if item and item.get("status") != "PAID":
+            q_params = event.get("queryStringParameters") or {}
+            if str(q_params.get("settled", "")) == "1":
+                item["status"] = "PAID"
+                item["paidVia"] = "shopify-reconciled"
+                item["updatedAt"] = int(time.time())
+                orders_table.put_item(Item=item)
+
         is_paid = item.get("status") == "PAID"
         pay_method = item.get("paymentMethod", "qr")
         amount_str = f"${float(item.get('chargedAmountMxn', 0)):.2f} MXN"
