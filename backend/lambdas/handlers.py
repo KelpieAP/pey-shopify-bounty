@@ -522,6 +522,22 @@ def create_charge_or_page(
                 item["paidVia"] = "shopify-reconciled"
                 item["updatedAt"] = int(time.time())
                 orders_table.put_item(Item=item)
+            else:
+                m_paid = re.fullmatch(r"sh_(\d+)", str(order_ref or ""))
+                if m_paid and shops_table is not None:
+                    try:
+                        shop_key = str(item.get("shopDomain", "") or "").strip().lower()
+                        s_item = shops_table.get_item(Key={"shopDomain": shop_key}).get("Item") if shop_key else None
+                        if s_item and s_item.get("accessToken"):
+                            tok = _get_valid_shop_token(shops_table, s_item)
+                            sh_ord = fetch_shopify_order(shop_key, tok, m_paid.group(1))
+                            if sh_ord and sh_ord.get("status") == "PAID":
+                                item["status"] = "PAID"
+                                item["paidVia"] = "shopify-reconciled"
+                                item["updatedAt"] = int(time.time())
+                                orders_table.put_item(Item=item)
+                    except Exception:
+                        pass
 
         is_paid = item.get("status") == "PAID"
         pay_method = item.get("paymentMethod", "qr")
