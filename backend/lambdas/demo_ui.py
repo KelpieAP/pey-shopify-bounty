@@ -31,7 +31,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
       color: var(--ink);
       line-height: 1.5;
     }}
-    .wrap {{ max-width: 1020px; margin: 0 auto; padding: 0 18px 48px; }}
+    .wrap {{ max-width: 1140px; margin: 0 auto; padding: 0 18px 48px; }}
     header {{
       position: sticky; top: 0; z-index: 20;
       background: rgba(250,249,246,0.92); backdrop-filter: blur(8px);
@@ -39,12 +39,17 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     }}
     @media (max-width: 768px) {{
       header {{ position: static; }}
+      .hero {{ padding: 12px 0 10px !important; }}
       .steps-3 {{ grid-template-columns: 1fr !important; }}
     }}
     .steps-3 {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; font-size: 12px; color: var(--muted); }}
     .nav {{
-      max-width: 1020px; margin: 0 auto; padding: 12px 18px;
+      max-width: 1140px; margin: 0 auto; padding: 10px 18px;
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }}
+    @media (min-width: 900px) {{
+      .nav {{ flex-wrap: nowrap; }}
+      .actions {{ flex-wrap: nowrap; }}
     }}
     .brand {{ display: flex; align-items: center; gap: 10px; }}
     .logo {{
@@ -56,7 +61,7 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     .sub {{ font-size: 11px; color: var(--muted); }}
     .actions {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }}
     .pill {{
-      display: inline-flex; align-items: center; gap: 6px;
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
       padding: 5px 11px; border-radius: 999px; font-size: 11px; font-weight: 700;
       background: var(--shop-soft); color: #065F46; border: 1px solid #A7F3D0;
     }}
@@ -64,17 +69,17 @@ def render_shopify_demo_html(pey_mode: str, has_webhook_secret: bool) -> str:
     .btn-ghost {{
       border: 1px solid var(--border); background: #fff; color: var(--ink);
       padding: 7px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      cursor: pointer; text-decoration: none;
+      cursor: pointer; text-decoration: none; white-space: nowrap;
     }}
     .btn-dark {{
       background: #111827; color: #6EE7B7; border: none;
       padding: 7px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      text-decoration: none;
+      text-decoration: none; white-space: nowrap;
     }}
-    .hero {{ padding: 26px 0 18px; }}
+    .hero {{ padding: 16px 0 12px; }}
     .hero h1 {{ margin: 0 0 6px; font-size: 28px; letter-spacing: -0.02em; }}
     .hero p {{ margin: 0; color: var(--muted); font-size: 14px; max-width: 720px; }}
-    .judge-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }}
+    .judge-grid {{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 12px; }}
     @media (max-width: 820px) {{ .judge-grid {{ grid-template-columns: 1fr; }} }}
     .judge-card {{
       display: block; text-decoration: none; color: inherit;
