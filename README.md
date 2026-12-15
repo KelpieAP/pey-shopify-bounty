@@ -1,5 +1,7 @@
 # pey CoDi® para Shopify (AWS CDK Bounty)
 
+[![CI](https://github.com/KelpieAP/pey-shopify-bounty/actions/workflows/ci.yml/badge.svg)](https://github.com/KelpieAP/pey-shopify-bounty/actions/workflows/ci.yml)
+
 Aplicación **CoDi® (\$0 comisión)** para **Shopify** construida 100% sobre el stack requerido para los bounties de **pey** en Hackatón México 2026: **AWS CDK + AWS Lambda (Python 3.12) + API Gateway + DynamoDB**.
 
 - **Video Demo (YouTube):** https://youtu.be/rcbOwB_3dsc
